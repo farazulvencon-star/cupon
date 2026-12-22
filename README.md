@@ -10,13 +10,24 @@ PHP 8.1+ (pdo_mysql, gd, mbstring) আর MySQL/MariaDB লাগে। আল�
 | `inc/` | মূল লজিক ও প্যানেলের পাতা (বাইরে থেকে খোলা যায় না) |
 | `database/schema.sql` | ডাটাবেজের টেবিল ও শুরুর তথ্য |
 
-## Hostinger-এ লাইভ করা
+## Hostinger-এ লাইভ করা (GitHub থেকে অটো আপডেট)
 
-1. **ডাটাবেজ:** hPanel > Databases থেকে নতুন MySQL ডাটাবেজ ও ইউজার বানান। phpMyAdmin খুলে Import থেকে `database/schema.sql` একবার চালান।
-2. **কোড:** এই রিপোজিটরি **Private** রাখুন। hPanel > Advanced > Git থেকে রিপোজিটরি যোগ করুন, ফোল্ডার `public_html`। শুরুতে `public_html` খালি থাকতে হবে।
-3. **config.php:** File Manager-এ `config.sample.php` কপি করে নাম দিন `config.php`, তারপর ডাটাবেজের নাম, ইউজার, পাসওয়ার্ড ও `setup_key` বসান। এই ফাইল GitHub-এ যাবে না।
-4. **SSL** চালু আছে কি না দেখুন।
-5. `yourdomain.com/admin/` খুলে `setup_key` দিয়ে প্রথম অ্যাডমিন বানান। এরপর এই পাতা আর কাজ করে না।
+> Hostinger প্রতিবার আপডেটে `public_html` থেকে রিপোজিটরির বাইরের সব ফাইল মুছে দেয়। তাই পাসওয়ার্ড আর আপলোড করা ছবি থাকে পাশের `cupon-data` ফোল্ডারে।
+
+```
+domains/yourdomain.com/
+  public_html/          <- GitHub থেকে আসে
+  cupon-data/           <- নিজে বানাবেন, আপডেটে বদলায় না
+    config.php
+    uploads/            <- নিজে তৈরি হয়
+```
+
+1. **ডাটাবেজ:** hPanel থেকে MySQL ডাটাবেজ ও ইউজার বানান। phpMyAdmin > Import থেকে `database/schema.sql` একবার চালান।
+2. **config.php:** File Manager-এ `public_html`-এর পাশে `cupon-data` ফোল্ডার বানান। `config.sample.php`-এর লেখা দিয়ে সেখানে `config.php` বানিয়ে ডাটাবেজের তথ্য ও `setup_key` বসান।
+3. **Git:** hPanel > Websites > Dashboard > Advanced > Git থেকে GitHub যুক্ত করুন। Branch `main`, Source `./`, Deploy directory `public_html`।
+4. SSL চালু আছে কি না দেখুন, তারপর `yourdomain.com/admin/` খুলে প্রথম অ্যাডমিন বানান।
+
+`main` ব্রাঞ্চে পুশ করলে সাইট নিজে আপডেট হয়। ডাটাবেজ আপডেট হয় না, সেটা দরকার হলে আলাদা SQL চালাতে হয়।
 
 ## লাকি ড্র যেভাবে চলে
 

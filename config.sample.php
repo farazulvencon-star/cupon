@@ -1,6 +1,6 @@
 <?php
-// এই ফাইলের একটা কপি "config.php" নামে সার্ভারে রাখুন, তারপর নিজের তথ্য বসান।
-// config.php কখনো GitHub-এ দেবেন না (.gitignore-এ বাদ দেওয়া আছে)।
+// এই ফাইলটা "config.php" নামে public_html-এর পাশের "cupon-data" ফোল্ডারে রাখুন, public_html-এর ভেতরে নয়।
+// এটা কখনো GitHub-এ দেবেন না।
 return [
   'db_host' => 'localhost',
   'db_name' => '',

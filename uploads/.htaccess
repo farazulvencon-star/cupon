@@ -1,3 +1,0 @@
-<FilesMatch "\.(php|phtml|phar|html|svg)$">
-Require all denied
-</FilesMatch>

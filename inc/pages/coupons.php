@@ -17,7 +17,7 @@ if (($id = (int)get('id')) && in_array($as = get('as'), ['csv', 'print'], true))
   }
   $c1 = preg_match('/^#[0-9a-f]{6}$/i', setting('color_main')) ? setting('color_main') : '#4A1D52';
   echo '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>', h($b['name']), '</title><link rel="stylesheet" href="../assets/print.css"><script src="../assets/admin.js" defer></script></head><body style="--c:', $c1, '"><p class="noprint"><button type="button" data-print>প্রিন্ট করুন</button> A4 কাগজ, ', bn(count($l)), 'টি অব্যবহৃত কুপন</p>';
-  foreach (array_chunk($l, 10) as $page) { echo '<section>'; foreach ($page as $c) echo '<div class="cp"><b>', setting('logo') !== '' ? '<img src="../uploads/' . h(setting('logo')) . '" alt="">' : '', h(setting('shop_name')), '</b><span>কুপন নম্বর</span><strong>', g4($c['code']), '</strong><small>অ্যাপের "কুপন" পাতায় এই নম্বর দিয়ে অ্যাক্টিভ করুন।</small></div>'; echo '</section>'; }
+  foreach (array_chunk($l, 10) as $page) { echo '<section>'; foreach ($page as $c) echo '<div class="cp"><b>', setting('logo') !== '' ? '<img src="../media.php?f=' . h(setting('logo')) . '" alt="">' : '', h(setting('shop_name')), '</b><span>কুপন নম্বর</span><strong>', g4($c['code']), '</strong><small>অ্যাপের "কুপন" পাতায় এই নম্বর দিয়ে অ্যাক্টিভ করুন।</small></div>'; echo '</section>'; }
   echo $l ? '' : '<p>এই শিটে আর অব্যবহৃত কুপন নেই।</p>', '</body></html>'; exit;
 }
 echo '<p class="help">এই কুপন ছাপিয়ে ইউজারকে দিন। ইউজার অ্যাপে নম্বর দিলে ১০ সংখ্যার কার্ড নম্বর পাবে, আর সেটা দিয়ে ড্র হবে। মেয়াদ এখন অ্যাক্টিভ করার পর ', bn(setting('coupon_days')), ' দিন, <a href="?p=settings#coupon">বদলান</a>।</p>';

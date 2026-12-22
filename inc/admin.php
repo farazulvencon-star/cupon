@@ -63,16 +63,16 @@ function upload(string $field, int $maxw, bool $png = false): string {
   if ($png) { imagealphablending($im, false); imagesavealpha($im, true); } // লোগোর স্বচ্ছ অংশ ঠিক রাখে
   else imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255));
   imagecopyresampled($im, $src, 0, 0, 0, 0, $w, $hh, $i[0], $i[1]);
-  $name = bin2hex(random_bytes(10)) . ($png ? '.png' : '.jpg'); $to = __DIR__ . '/../uploads/' . $name;
-  if (!($png ? @imagepng($im, $to) : @imagejpeg($im, $to, 84))) throw new UserError('uploads ফোল্ডারে ছবি সেভ হয়নি। ফোল্ডারের অনুমতি দেখুন।');
+  $name = bin2hex(random_bytes(10)) . ($png ? '.png' : '.jpg'); $to = upload_dir() . '/' . $name;
+  if (!($png ? @imagepng($im, $to) : @imagejpeg($im, $to, 84))) throw new UserError('ছবি সেভ হয়নি। cupon-data ফোল্ডারের অনুমতি দেখুন।');
   return $name;
 }
-function drop_image(string $n): void { if (preg_match('/^[a-f0-9]{20}\.(jpg|png)$/', $n)) @unlink(__DIR__ . '/../uploads/' . $n); }
+function drop_image(string $n): void { if (preg_match('/^[a-f0-9]{20}\.(jpg|png)$/', $n)) @unlink(upload_dir() . '/' . $n); }
 
 const MENU = ['home'=>'ড্যাশবোর্ড','orders'=>'অর্ডার','products'=>'প্রোডাক্ট','categories'=>'ক্যাটাগরি','banners'=>'ব্যানার','sellers'=>'সেলার','coupons'=>'কুপন শিট','cards'=>'কার্ড নম্বর','draws'=>'লাকি ড্র','users'=>'ইউজার','notify'=>'নোটিফিকেশন','settings'=>'অ্যাপ সেটিংস','admins'=>'অ্যাডমিন'];
-function logo_html(): string { return setting('logo') !== '' ? '<img class="logo" src="../uploads/' . h(setting('logo')) . '" alt="">' : ''; }
+function logo_html(): string { return setting('logo') !== '' ? '<img class="logo" src="../media.php?f=' . h(setting('logo')) . '" alt="">' : ''; }
 function page_top(string $title, string $on = ''): string {
-  $s = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . h($title) . '</title><meta name="theme-color" content="#0274B3">' . (setting('logo') !== '' ? '<link rel="icon" href="../uploads/' . h(setting('logo')) . '">' : '') . '<link rel="stylesheet" href="../assets/admin.css"><script src="../assets/admin.js" defer></script></head><body>';
+  $s = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . h($title) . '</title><meta name="theme-color" content="#0274B3">' . (setting('logo') !== '' ? '<link rel="icon" href="../media.php?f=' . h(setting('logo')) . '">' : '') . '<link rel="stylesheet" href="../assets/admin.css"><script src="../assets/admin.js" defer></script></head><body>';
   if ($on === '') return $s . '<main class="solo">' . logo_html();
   $wait = ['orders' => (int)val("SELECT COUNT(*) FROM orders WHERE status='pending'"), 'sellers' => (int)val("SELECT COUNT(*) FROM sellers WHERE status='pending'")];
   $s .= '<header class="bar"><button class="burger" type="button" aria-label="মেনু" aria-expanded="false">☰</button>' . logo_html() . '<b>' . h(setting('shop_name')) . '</b></header><nav class="side">' . logo_html() . '<b class="brand">' . h(setting('shop_name')) . '</b>';

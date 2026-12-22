@@ -4,11 +4,15 @@ date_default_timezone_set('Asia/Dhaka');
 mb_internal_encoding('UTF-8');
 class UserError extends Exception {}
 
+// config.php ও আপলোড করা ছবি থাকে public_html-এর পাশে "cupon-data" ফোল্ডারে।
+// কারণ Hostinger-এর Git আপডেট public_html থেকে রিপোজিটরির বাইরের সব ফাইল মুছে দেয়।
+function data_dir(): string { return dirname(__DIR__, 2) . '/cupon-data'; }
+function upload_dir(): string { $d = data_dir() . '/uploads'; if (!is_dir($d)) @mkdir($d, 0755, true); return $d; }
 function cfg(string $k): string {
   static $c;
   if ($c === null) {
-    $f = __DIR__ . '/../config.php';
-    if (!is_file($f)) { http_response_code(503); exit('config.php পাওয়া যায়নি। config.sample.php কপি করে config.php বানান।'); }
+    $f = data_dir() . '/config.php';
+    if (!is_file($f)) { http_response_code(503); header('Content-Type: text/plain; charset=utf-8'); exit('config.php পাওয়া যায়নি। public_html-এর পাশে (ভেতরে নয়) cupon-data ফোল্ডার বানিয়ে তাতে config.php রাখুন।'); }
     $c = require $f;
   }
   return (string)($c[$k] ?? '');

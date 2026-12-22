@@ -35,7 +35,7 @@ function one(k, a, b) {
   return '<path d="M-44-12l12-12h76l-12 12z" fill="' + b + '"/><path d="M32-12l12-12v38l-12 14z" fill="#3B2340" fill-opacity=".45"/><rect x="-44" y="-12" width="76" height="40" fill="' + a + '"/><path d="M-32 3H8M-32 14h24" stroke="' + b + '" stroke-width="5" stroke-linecap="round"/>';
 }
 function art(p) {
-  if (p.image) return '<img src="' + SERVER + 'uploads/' + esc(p.image) + '" alt="" loading="lazy">';
+  if (p.image) return '<img src="' + SERVER + 'media.php?f=' + esc(p.image) + '" alt="" loading="lazy">';
   var a = /^(pouch|bottle|jar|box|bundle),(#[0-9A-F]{6}),(#[0-9A-F]{6})$/i.exec(p.art) || [0, 'box', '#8A7391', '#EDE5EF'];
   var g = a[1] === 'bundle'
     ? '<g transform="translate(66 62) scale(.92)">' + one('bottle', '#2F8F4E', '#D9F27C') + '</g><g transform="translate(136 66) scale(.82)">' + one('jar', '#C2341D', '#FFD9C7') + '</g><g transform="translate(101 70) scale(.98)">' + one('pouch', '#2457A6', '#8FD0F5') + '</g><g transform="translate(152 98) scale(.5)">' + one('box', '#7C9A3B', '#EDF3C9') + '</g>'
@@ -115,9 +115,9 @@ var V = {
   },
   home: function () {
     var c = [{ id: 0, name: 'সব' }].concat(D.boot.categories);
-    return head((set('logo') ? '<img class="lg" src="' + SERVER + 'uploads/' + esc(set('logo')) + '" alt="">' : '') + esc(set('shop_name'))) + '<main><div class="search">' + I.find + '<input id="q" type="search" placeholder="কী কিনতে চান?" aria-label="প্রোডাক্ট খুঁজুন" value="' + esc(S.q) + '"></div>'
+    return head((set('logo') ? '<img class="lg" src="' + SERVER + 'media.php?f=' + esc(set('logo')) + '" alt="">' : '') + esc(set('shop_name'))) + '<main><div class="search">' + I.find + '<input id="q" type="search" placeholder="কী কিনতে চান?" aria-label="প্রোডাক্ট খুঁজুন" value="' + esc(S.q) + '"></div>'
       + (set('notice') ? '<p class="demo" style="margin-top:0">' + esc(set('notice')) + '</p>' : '')
-      + (D.boot.banners.length ? '<div class="banners">' + D.boot.banners.map(function (b) { return '<img src="' + SERVER + 'uploads/' + esc(b.image) + '" alt="' + esc(b.title) + '">'; }).join('') + '</div>' : '')
+      + (D.boot.banners.length ? '<div class="banners">' + D.boot.banners.map(function (b) { return '<img src="' + SERVER + 'media.php?f=' + esc(b.image) + '" alt="' + esc(b.title) + '">'; }).join('') + '</div>' : '')
       + (on('coupon') ? '<button class="pcard" data-tab="coupon"><b>' + esc(set('coupon_title')) + '</b><p>' + esc(set('coupon_text')) + '</p><span class="strip">কুপন অ্যাক্টিভ করুন</span></button>' : '')
       + '<div class="chips">' + c.map(function (x) { return '<button data-cat="' + x.id + '"' + (S.cat === x.id ? ' class="on"' : '') + '>' + esc(x.name) + '</button>'; }).join('') + '</div><div id="list">' + cards(filtered()) + '</div>'
       + (on('seller') ? '<button class="box sell" data-go="sellers">' + I.shop + '<span><b>আমাদের সেলার হোন</b><br><span class="mute">রেজিস্ট্রেশন করে নিজের পণ্য বিক্রি করুন</span></span></button>' : '') + '</main>' + nav('home');
@@ -183,7 +183,7 @@ function theme() {
   if (hex.test(set('color_main'))) r.setProperty('--plum', set('color_main'));
   if (hex.test(set('color_accent'))) r.setProperty('--gold', set('color_accent'));
   document.title = set('shop_name');
-  if (set('logo')) { var l = $('link[rel=icon]') || document.head.appendChild(document.createElement('link')); l.rel = 'icon'; l.href = SERVER + 'uploads/' + set('logo'); }
+  if (set('logo')) { var l = $('link[rel=icon]') || document.head.appendChild(document.createElement('link')); l.rel = 'icon'; l.href = SERVER + 'media.php?f=' + set('logo'); }
 }
 function render() {
   if (!D.boot) return;
