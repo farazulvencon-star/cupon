@@ -9,3 +9,4 @@ section:last-of-type{break-after:auto}
 .cp{border:1px dashed #998;padding:6mm;display:flex;flex-direction:column;justify-content:center;text-align:center}
 .cp b{font-size:15pt;color:var(--c);display:flex;align-items:center;justify-content:center;gap:2mm}.cp b img{height:9mm;max-width:22mm;object-fit:contain}.cp strong{font-size:21pt;letter-spacing:.04em;border:1.5pt solid var(--c);border-radius:3mm;margin:1mm 0 2mm;font-variant-numeric:tabular-nums}.cp small{font-size:10pt}
 @media print{.noprint{display:none}}
+.cp span i{font-style:normal;font-weight:650;margin-left:2mm}

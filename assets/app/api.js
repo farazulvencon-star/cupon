@@ -5,7 +5,7 @@ var Store = {
   get: function (k, d) { try { var v = window.Native ? Native.get(k) : localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set: function (k, v) { v = JSON.stringify(v); try { if (window.Native) Native.set(k, v); else localStorage.setItem(k, v); } catch (e) {} }
 };
-var EMPTY = { user: null, orders: [], notes: [], draws: [], coupons: [], sellers: [] };
+var EMPTY = { user: null, orders: [], notes: [], coupons: [], sellers: [] };
 var D = { boot: Store.get('boot', null), me: Store.get('me', EMPTY), token: Store.get('token', '') };
 function digits(s) { return String(s).replace(/[০-৯]/g, function (c) { return '০১২৩৪৫৬৭৮৯'.indexOf(c); }).replace(/[^0-9]/g, ''); }
 

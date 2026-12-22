@@ -62,12 +62,15 @@ function phone($v): string {
   return $p;
 }
 // $min মিনিটে $max বারের বেশি চেষ্টা আটকায়
-function throttle(string $key, int $max, int $min): void {
+function throttle_check(string $key, int $max, int $min): void {
   if ((int)val('SELECT COUNT(*) FROM attempts WHERE k=? AND created_at>?', [$key, date('Y-m-d H:i:s', time() - $min * 60)]) >= $max)
     throw new UserError('অনেকবার চেষ্টা হয়েছে। ' . bn($min) . ' মিনিট পর আবার চেষ্টা করুন।');
+}
+function throttle_hit(string $key): void {
   q('INSERT INTO attempts (k,created_at) VALUES (?,?)', [$key, now()]);
   if (random_int(1, 100) === 1) q('DELETE FROM attempts WHERE created_at<?', [date('Y-m-d H:i:s', time() - 86400)]);
 }
+function throttle(string $key, int $max, int $min): void { throttle_check($key, $max, $min); throttle_hit($key); }
 function ip(): string { return $_SERVER['REMOTE_ADDR'] ?? '?'; }
 function notify(?int $user, string $title, string $body, string $link = ''): void {
   q('INSERT INTO notifications (user_id,title,body,link,created_at) VALUES (?,?,?,?,?)', [$user, $title, $body, $link, now()]);

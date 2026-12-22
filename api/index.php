@@ -3,6 +3,7 @@ declare(strict_types=1);
 // অ্যাপের API: POST api/?a=কাজ, বডি JSON, লগইন টোকেন X-Token হেডারে।
 require __DIR__ . '/../inc/core.php';
 require __DIR__ . '/../inc/shop.php';
+require __DIR__ . '/../inc/upgrade.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('Access-Control-Allow-Origin: *'); // কুকি ব্যবহার হয় না, তাই নিরাপদ; মোবাইল অ্যাপ থেকে ডাকতে লাগে
@@ -29,9 +30,21 @@ function boot(): array {
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
     'banners' => rows('SELECT title,image FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock']),
-      rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art,COALESCE(s.shop,'') seller FROM products p LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN sellers s ON s.id=p.seller_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) AND (s.id IS NULL OR s.status='approved') ORDER BY p.sort,p.id")),
+      rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
     'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ints($r, ['matches']), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
+    'draws' => draws(),
   ];
+}
+// ড্রয়ের ফল সবাই দেখতে পারে; মোবাইল নম্বরের মাঝখান ঢাকা থাকে
+function draws(): array {
+  $l = [];
+  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 20") as $d) {
+    $d['id'] = (int)$d['id'];
+    $d['winners'] = array_map(fn($w) => ['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize']],
+      rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id LIMIT 100', [$d['id']]));
+    $l[] = $d;
+  }
+  return $l;
 }
 function state(array $u): array {
   $id = (int)$u['id'];
@@ -42,22 +55,17 @@ function state(array $u): array {
   $notes = rows('SELECT id,title,body,link,created_at FROM notifications WHERE user_id=? OR (user_id IS NULL AND created_at>=?) ORDER BY id DESC LIMIT 50', [$id, $since]);
   foreach ($notes as &$n) { $n['seen'] = $n['id'] <= $u['notes_seen']; $n['id'] = (int)$n['id']; }
   unset($n);
-  $draws = [];
-  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 20") as $d) {
-    $d['winners'] = array_map(fn($w) => ['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize'], 'mine' => (int)$w['user_id'] === $id],
-      rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id LIMIT 100', [$d['id']]));
-    $draws[] = $d;
-  }
   return [
     'user' => ['name' => $u['name'], 'phone' => $u['phone'], 'addr' => $u['addr']],
-    'orders' => $orders, 'notes' => $notes, 'draws' => $draws,
+    'orders' => $orders, 'notes' => $notes,
     'coupons' => array_map(fn($c) => $c + ['live' => $c['status'] === 'active' && $c['expires_at'] > now()], rows("SELECT code,card_no,status,activated_at,expires_at FROM coupons WHERE user_id=? ORDER BY activated_at DESC,id DESC", [$id])),
-    'sellers' => array_map(function ($s) { $s['status'] = SELLER_STATUS[$s['status']] ?? $s['status']; return $s; }, rows('SELECT shop,owner,phone,addr,category,status,created_at FROM sellers WHERE user_id=? ORDER BY id DESC', [$id])),
+    'sellers' => array_map(function ($s) { $s['status'] = SELLER_STATUS[$s['status']] ?? $s['status']; return $s; }, rows('SELECT shop,owner,phone,addr,status,created_at FROM sellers WHERE user_id=? ORDER BY id DESC', [$id])),
   ];
 }
 
 try {
   $in = json_decode(file_get_contents('php://input') ?: '{}', true); if (!is_array($in)) $in = [];
+  upgrade_db();
   $a = $_GET['a'] ?? 'boot';
   if ($a !== 'boot' && $_SERVER['REQUEST_METHOD'] !== 'POST') out(['error' => 'POST দরকার।'], 405);
   switch ($a) {
@@ -82,7 +90,7 @@ try {
     case 'seen': $u = user(); q('UPDATE users SET notes_seen=(SELECT COALESCE(MAX(id),0) FROM notifications) WHERE id=?', [$u['id']]); out(['ok' => 1]);
     case 'order': $u = user(); need('on_shop'); throttle('order:' . $u['id'], 20, 60); $r = place_order($u, $in);
       if ($u['addr'] === '') q('UPDATE users SET addr=? WHERE id=?', [text($in['addr'], 250), $u['id']]); out($r);
-    case 'activate': $u = user(); need('on_coupon'); out(activate_coupon($u, $in['code'] ?? ''));
+    case 'activate': need('on_coupon'); out(activate_coupon(($_SERVER['HTTP_X_TOKEN'] ?? '') !== '' ? user() : null, $in));
     case 'seller': $u = user(); need('on_seller'); throttle('seller:' . $u['id'], 10, 60); add_seller($in, (int)$u['id'], 'pending'); out(['ok' => 1]);
   }
   out(['error' => 'অজানা অনুরোধ।'], 404);

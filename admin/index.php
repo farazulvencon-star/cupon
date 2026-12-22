@@ -3,8 +3,10 @@ declare(strict_types=1);
 require __DIR__ . '/../inc/core.php';
 require __DIR__ . '/../inc/shop.php';
 require __DIR__ . '/../inc/admin.php';
+require __DIR__ . '/../inc/upgrade.php';
 
 try {
+  upgrade_db();
   if (!(int)val('SELECT COUNT(*) FROM admins')) go('setup.php');
   $me = me(); $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
 
@@ -29,13 +31,15 @@ try {
     check_csrf();
     if ($do === 'logout') { $_SESSION = []; session_destroy(); go(''); }
   }
-  $old = [];
+  // পাতার নিজের ভ্যারিয়েবল যেন এখানকার কিছু বদলাতে না পারে, তাই আলাদা ফাংশনে চলে
+  $file = __DIR__ . '/../inc/pages/' . $p . '.php';
+  $show = function (string $file, string $do, array $old, bool $isPost, array $me): ?string { require $file; return $title ?? null; };
   ob_start();
-  try { require __DIR__ . '/../inc/pages/' . $p . '.php'; }
+  try { $title = $show($file, $do, [], $isPost, $me); }
   catch (UserError $e) { // ভুল হলে ফর্মের লেখা রেখে একই পাতা আবার দেখায়
     ob_end_clean(); if (!$isPost) throw $e;
-    flash($e->getMessage(), true); $old = array_filter($_POST, 'is_string'); $isPost = false; $do = '';
-    ob_start(); require __DIR__ . '/../inc/pages/' . $p . '.php';
+    flash($e->getMessage(), true);
+    ob_start(); $title = $show($file, '', array_filter($_POST, 'is_string'), false, $me);
   }
   $body = ob_get_clean();
   echo page_top($title ?? MENU[$p], $p), flash_html(), $body, '</main></body></html>';

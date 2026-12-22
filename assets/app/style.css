@@ -84,3 +84,4 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .winr{padding:10px 0;border-top:1px solid var(--line)}.winr.mine{background:#FFF9EA;border-radius:10px;padding:10px;border:1.5px solid var(--gold)}
 .wait{margin:auto;color:var(--mute)}
 .top .lg{height:38px;max-width:96px;object-fit:contain;background:#fff;border-radius:9px;padding:3px;margin-right:10px;vertical-align:middle}
+.won{border:2px solid var(--gold);background:#FFF9EA;margin:0 0 16px}

@@ -4,6 +4,7 @@ $cells = [
   ['orders&s=pending', 'নতুন অর্ডার', bn(val("SELECT COUNT(*) FROM orders WHERE status='pending'"))],
   ['orders', 'আজকের বিক্রি', tk(val("SELECT COALESCE(SUM(total),0) FROM orders WHERE created_at>=? AND status<>'cancelled'", [$d]))],
   ['sellers&s=pending', 'সেলার আবেদন', bn(val("SELECT COUNT(*) FROM sellers WHERE status='pending'"))],
+  ['sellers', 'সেলারদের কাছে বাকি', tk(val('SELECT ' . DUE_SQL . ' FROM seller_entries'))],
   ['cards', 'ড্রয়ের জন্য চালু কার্ড', bn(pool_count())],
   ['users', 'মোট ইউজার', bn(val('SELECT COUNT(*) FROM users'))],
 ];

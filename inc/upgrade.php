@@ -1,0 +1,22 @@
+<?php
+declare(strict_types=1);
+// পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
+function upgrade_db(): void {
+  if ((int)setting('schema') >= 2) return;
+  try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
+  if ((int)(settings(true)['schema'] ?? 0) >= 2) return;
+  $has = function (string $col): bool { try { q("SELECT $col FROM coupons LIMIT 1")->fetchAll(); return true; } catch (PDOException $e) { return false; } };
+  foreach (["serial INT NOT NULL DEFAULT 0", "holder_name VARCHAR(80) NOT NULL DEFAULT ''", "holder_phone VARCHAR(11) NOT NULL DEFAULT ''", "seller_id INT NULL"] as $c)
+    if (!$has(strtok($c, ' '))) db()->exec("ALTER TABLE coupons ADD COLUMN $c");
+  db()->exec("CREATE TABLE IF NOT EXISTS seller_entries ( id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, seller_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL, amount INT UNSIGNED NOT NULL DEFAULT 0, cards INT UNSIGNED NOT NULL DEFAULT 0, card_price INT UNSIGNED NOT NULL DEFAULT 0, card_info VARCHAR(160) NOT NULL DEFAULT '', note VARCHAR(200) NOT NULL DEFAULT '', admin VARCHAR(120) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, CONSTRAINT fk_se_sel FOREIGN KEY (seller_id) REFERENCES sellers(id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  db()->exec("CREATE TABLE IF NOT EXISTS seller_items ( id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, entry_id INT UNSIGNED NOT NULL, product_id INT UNSIGNED NULL, name VARCHAR(190) NOT NULL, qty INT UNSIGNED NOT NULL, price INT UNSIGNED NOT NULL, CONSTRAINT fk_si_ent FOREIGN KEY (entry_id) REFERENCES seller_entries(id) ON DELETE CASCADE ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  try { db()->exec('CREATE INDEX k_seller ON coupons (seller_id)'); } catch (PDOException $e) {} // আগেই থাকলে সমস্যা নেই
+  tx(function () {
+    q("UPDATE coupons SET holder_name=COALESCE((SELECT name FROM users WHERE users.id=coupons.user_id),''),holder_phone=COALESCE((SELECT phone FROM users WHERE users.id=coupons.user_id),'') WHERE user_id IS NOT NULL AND holder_phone=''");
+    $up = db()->prepare('UPDATE coupons SET serial=? WHERE id=?');
+    foreach (rows('SELECT id FROM coupon_batches') as $b) foreach (rows('SELECT id FROM coupons WHERE batch_id=? ORDER BY id', [$b['id']]) as $i => $c) $up->execute([$i + 1, $c['id']]);
+    q("INSERT INTO settings (k,v) VALUES ('schema','2') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  });
+  settings(true);
+  try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}
+}

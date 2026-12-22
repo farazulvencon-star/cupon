@@ -12,6 +12,7 @@ header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-in
 function csrf(): string { return $_SESSION['csrf'] ??= bin2hex(random_bytes(20)); }
 function check_csrf(): void { if (!hash_equals(csrf(), (string)($_POST['csrf'] ?? ''))) throw new UserError('পাতাটা পুরোনো হয়ে গেছে। আবার চেষ্টা করুন।'); }
 function me(): ?array { return isset($_SESSION['admin']) ? row('SELECT id,name,email FROM admins WHERE id=?', [$_SESSION['admin']]) : null; }
+function me_mail(): string { return me()['email'] ?? ''; }
 function flash(string $m, bool $bad = false): void { $_SESSION['flash'] = [$m, $bad]; }
 function go(string $to): never { header('Location: ./' . $to); exit; }
 function logit(string $a): void { q('INSERT INTO audit (admin,action,created_at) VALUES (?,?,?)', [me()['email'] ?? '?', mb_substr($a, 0, 250), now()]); }

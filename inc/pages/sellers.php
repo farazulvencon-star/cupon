@@ -1,22 +1,70 @@
 <?php
+$sid = (int)(post('sid') ?: get('id'));
+$S = $sid ? row('SELECT * FROM sellers WHERE id=?', [$sid]) : null; $here = '?p=sellers&id=' . $sid;
 if ($do === 'add') { add_seller($_POST, null, 'approved'); logit('সেলার যোগ: ' . post('shop')); flash('সেলার যোগ হয়েছে।'); go('?p=sellers'); }
-if ($do === 'status') {
-  $s = row('SELECT * FROM sellers WHERE id=?', [(int)post('id')]); $to = post('to'); if (!$s || !isset(SELLER_STATUS[$to])) throw new UserError('সেলার পাওয়া যায়নি।');
-  q('UPDATE sellers SET status=? WHERE id=?', [$to, $s['id']]); logit('সেলার ' . $s['shop'] . ': ' . SELLER_STATUS[$to]);
-  if ($s['user_id']) notify((int)$s['user_id'], 'সেলার আবেদন: ' . SELLER_STATUS[$to], $s['shop'], 'sellers');
-  flash('সেলারের অবস্থা বদলেছে।'); go('?p=sellers');
+if ($do && !$S) throw new UserError('সেলার পাওয়া যায়নি।');
+if ($do === 'entry') { seller_entry($sid, post('kind'), $_POST, $me['email']); logit($S['shop'] . (post('kind') === 'give' ? ': মাল দেওয়া' : ': মাল ফেরত')); flash('হিসাবে উঠেছে।'); go($here); }
+if ($do === 'pay') {
+  $n = money('amount', 'কত টাকা পেয়েছেন লিখুন।'); if ($n < 1) throw new UserError('কত টাকা পেয়েছেন লিখুন।');
+  q("INSERT INTO seller_entries (seller_id,kind,amount,note,admin,created_at) VALUES (?,'pay',?,?,?,?)", [$sid, $n, text(post('note'), 200), $me['email'], now()]); logit($S['shop'] . ": টাকা পাওয়া $n"); flash('টাকা জমা হয়েছে।'); go($here);
 }
-if ($do === 'del') { $s = row('SELECT * FROM sellers WHERE id=?', [(int)post('id')]); if ($s) { q('UPDATE products SET active=0 WHERE seller_id=?', [$s['id']]); q('DELETE FROM sellers WHERE id=?', [$s['id']]); logit('সেলার মুছেছে: ' . $s['shop']); } flash('সেলার মুছে গেছে।'); go('?p=sellers'); }
+if ($do === 'delpay') { $e = row("SELECT * FROM seller_entries WHERE id=? AND seller_id=? AND kind='pay'", [(int)post('eid'), $sid]); if ($e) { q('DELETE FROM seller_entries WHERE id=?', [$e['id']]); logit($S['shop'] . ": টাকার হিসাব মুছেছে {$e['amount']}"); flash('টাকার হিসাবটা মুছে গেছে।'); } go($here); }
+if ($do === 'status') {
+  $to = post('to'); if (!isset(SELLER_STATUS[$to])) throw new UserError('ভুল অবস্থা।');
+  q('UPDATE sellers SET status=? WHERE id=?', [$to, $sid]); logit('সেলার ' . $S['shop'] . ': ' . SELLER_STATUS[$to]);
+  if ($S['user_id']) notify((int)$S['user_id'], 'সেলার আবেদন: ' . SELLER_STATUS[$to], $S['shop'], 'sellers');
+  flash('সেলারের অবস্থা বদলেছে।'); go($here);
+}
+if ($do === 'del') {
+  if (val('SELECT COUNT(*) FROM seller_entries WHERE seller_id=?', [$sid])) throw new UserError('এই সেলারের হিসাব আছে, তাই মোছা যায় না। তার বদলে বাতিল করুন।');
+  q('DELETE FROM sellers WHERE id=?', [$sid]); logit('সেলার মুছেছে: ' . $S['shop']); flash('সেলার মুছে গেছে।'); go('?p=sellers');
+}
+$stag = fn($s) => tag(SELLER_STATUS[$s], ['pending' => 'pending', 'approved' => 'delivered', 'rejected' => 'cancelled'][$s]);
+
+if ($S) {
+  $title = $S['shop'];
+  $t = row("SELECT COALESCE(SUM(CASE WHEN kind='give' THEN amount END),0) g,COALESCE(SUM(CASE WHEN kind='return' THEN amount END),0) r,COALESCE(SUM(CASE WHEN kind='pay' THEN amount END),0) p FROM seller_entries WHERE seller_id=?", [$sid]);
+  $c = row("SELECT COUNT(*) n,COALESCE(SUM(status='unused'),0) u,COALESCE(SUM(card_no IS NOT NULL),0) a FROM coupons WHERE seller_id=?", [$sid]); $due = $t['g'] - $t['r'] - $t['p'];
+  echo '<p>', $stag($S['status']), '</p><p style="margin:8px 0 16px">', h($S['owner']), ', <a href="tel:', h($S['phone']), '">', h($S['phone']), '</a><br>', h($S['addr']), '</p>';
+  echo '<div class="stats"><div><span>মাল নিয়েছে</span><b>', tk($t['g'] - $t['r']), '</b></div><div><span>টাকা দিয়েছে</span><b>', tk($t['p']), '</b></div><div class="due"><span>', $due < 0 ? 'বেশি দিয়েছে' : 'বাকি আছে', '</span><b>', tk(abs($due)), '</b></div><div><span>কার্ড নিয়েছে</span><b>', bn($c['n']), '</b></div><div><span>অ্যাক্টিভ হয়েছে</span><b>', bn($c['a']), '</b></div><div><span>কার্ড এখনো বাকি</span><b>', bn($c['u']), '</b></div></div>';
+
+  if ($S['status'] === 'approved' || $t['g'] > 0) {
+    $prods = ['' => 'প্রোডাক্ট বাছুন']; foreach (rows('SELECT id,name,unit,price,stock FROM products ORDER BY sort,id') as $p) $prods[$p['id']] = trim($p['name'] . ' ' . $p['unit']) . ' (' . tk($p['price']) . ($p['stock'] !== null ? ', স্টক ' . bn($p['stock']) : '') . ')';
+    $bat = ['' => 'কার্ড নেই']; foreach (rows('SELECT id,name,qty FROM coupon_batches ORDER BY id DESC LIMIT 100') as $b) $bat[$b['id']] = $b['name'] . ' (১ থেকে ' . bn($b['qty']) . ')';
+    $keep = $isPost ? [] : ($_POST ?: []); // ভুল হলে ফর্মের লেখা থেকে যায়
+    foreach (['give' => ['মাল ও কার্ড দিন', 'হিসাবে তুলুন'], 'return' => ['মাল ও কার্ড ফেরত নিন', 'ফেরত নিন']] as $k => $l) {
+      $o = ($keep['kind'] ?? '') === $k ? $keep : []; $g = fn($n, $i = null) => is_scalar($x = $i === null ? ($o[$n] ?? '') : ($o[$n][$i] ?? '')) ? $x : '';
+      echo '<details class="card"', $o ? ' open' : '', '><summary><b>', $l[0], '</b></summary>', form('entry', ['sid' => $sid, 'kind' => $k]), '<div class="its">';
+      for ($i = 0; $i < max(3, count((array)($o['pid'] ?? []))); $i++) echo '<fieldset>', select('pid[]', 'প্রোডাক্ট', $prods, $g('pid', $i)), input('qty[]', 'কয়টি', $g('qty', $i), 'inputmode="numeric"'), input('price[]', 'প্রতিটির দাম', $g('price', $i), 'inputmode="numeric" placeholder="অ্যাপের দাম"'), '</fieldset>';
+      echo '</div><button type="button" class="ghost" data-more>আরেকটি প্রোডাক্ট</button><h3 style="margin-top:20px">কুপন কার্ড</h3>', select('batch', 'কোন শিট', $bat, $g('batch')), '<div class="two">', input('from', 'ক্রমিক থেকে', $g('from'), 'inputmode="numeric"'), input('to', 'পর্যন্ত', $g('to'), 'inputmode="numeric"'), '</div>', input('cprice', 'প্রতি কার্ডের দাম', $g('cprice'), 'inputmode="numeric"', 'ফ্রি হলে ফাঁকা রাখুন'), input('note', 'নোট', $g('note')), '<button>', $l[1], '</button></form></details>';
+    }
+    $o = ($keep['do'] ?? '') === 'pay' ? $keep : [];
+    echo '<details class="card"', $o ? ' open' : '', '><summary><b>টাকা জমা নিন</b></summary>', form('pay', ['sid' => $sid]), input('amount', 'কত টাকা', $o['amount'] ?? '', 'inputmode="numeric" required'), input('note', 'নোট', $o['note'] ?? '', 'placeholder="যেমন: বিকাশ, নগদ"'), '<button>জমা নিন</button></form></details>';
+  }
+  $held = rows("SELECT i.product_id,MAX(i.name) name,SUM(CASE WHEN e.kind='give' THEN i.qty ELSE 0 END) g,SUM(CASE WHEN e.kind='return' THEN i.qty ELSE 0 END) r FROM seller_items i JOIN seller_entries e ON e.id=i.entry_id WHERE e.seller_id=? GROUP BY i.product_id ORDER BY name", [$sid]);
+  if ($held) { echo '<h2>কোন প্রোডাক্ট কত নিয়েছে</h2><div class="card"><table><tr><th>প্রোডাক্ট</th><th>নিয়েছে</th><th>ফেরত</th><th>মোট</th></tr>'; foreach ($held as $x) echo '<tr><td>', h($x['name']), '</td><td>', bn($x['g']), '</td><td>', bn($x['r']), '</td><td><b>', bn($x['g'] - $x['r']), '</b></td></tr>'; echo '</table></div>'; }
+  [$lim, $pg] = pager((int)val('SELECT COUNT(*) FROM seller_entries WHERE seller_id=?', [$sid]), ['p' => 'sellers', 'id' => $sid], 30);
+  $l = rows("SELECT * FROM seller_entries WHERE seller_id=? ORDER BY id DESC$lim", [$sid]); echo '<h2>খাতা</h2>', $l ? '' : none('এখনো কোনো লেনদেন নেই।');
+  foreach ($l as $e) {
+    echo '<div class="card"><div class="line"><div>', tag(['give' => 'মাল দেওয়া', 'return' => 'মাল ফেরত', 'pay' => 'টাকা পাওয়া'][$e['kind']], ['give' => '', 'return' => 'pending', 'pay' => 'delivered'][$e['kind']]), '<small>', when($e['created_at']), '</small></div><b>', $e['kind'] === 'give' ? '' : '− ', tk($e['amount']), '</b></div>';
+    $it = $e['kind'] === 'pay' ? [] : rows('SELECT * FROM seller_items WHERE entry_id=?', [$e['id']]); if ($it || $e['cards']) echo '<p style="margin-top:8px">';
+    foreach ($it as $i) echo h($i['name']), ' × ', bn($i['qty']), ', ', tk($i['price']), ' করে<br>';
+    if ($e['cards']) echo 'কুপন কার্ড × ', bn($e['cards']), $e['card_price'] ? ', ' . tk($e['card_price']) . ' করে' : '', '<small>', h($e['card_info']), '</small>';
+    if ($it || $e['cards']) echo '</p>'; if ($e['note'] !== '') echo '<p>', h($e['note']), '</p>';
+    if ($e['kind'] === 'pay') echo btn('delpay', ['sid' => $sid, 'eid' => $e['id']], 'মুছুন', 'danger', 'এই টাকার হিসাবটা মুছবেন? বাকি আবার বেড়ে যাবে।'); echo '</div>';
+  }
+  echo $pg, '<h2>সেলারের অবস্থা</h2><div class="acts">';
+  if ($S['status'] !== 'approved') echo btn('status', ['sid' => $sid, 'to' => 'approved'], 'অনুমোদন করুন', '');
+  if ($S['status'] !== 'rejected') echo btn('status', ['sid' => $sid, 'to' => 'rejected'], 'বাতিল করুন', 'danger', 'সেলার বাতিল করলে তাকে আর মাল দেওয়া যাবে না। হিসাব থেকে যাবে। বাতিল করবেন?');
+  if (!$l) echo btn('del', ['sid' => $sid], 'মুছুন', 'danger', 'সেলার মুছবেন?');
+  echo '</div><p style="margin-top:20px"><a href="?p=sellers">সব সেলার</a></p>';
+  return;
+}
 $g = fn($k) => $old[$k] ?? '';
-echo '<details class="card"', $old ? ' open' : '', '><summary><b>নতুন সেলার যোগ করুন</b></summary>', form('add'), input('shop', 'দোকানের নাম', $g('shop'), 'required'), input('owner', 'মালিকের নাম', $g('owner'), 'required'), input('phone', 'মোবাইল নম্বর', $g('phone'), 'type="tel" required'), area('addr', 'ঠিকানা', $g('addr')), input('category', 'কী বিক্রি করেন', $g('category')), '<button>সেলার যোগ করুন</button></form></details>';
-$s = get('s'); $f = trim(get('q')); $w = '(shop LIKE ? OR owner LIKE ? OR phone LIKE ?)'; $a = ["%$f%", "%$f%", '%' . en($f) . '%']; if (isset(SELLER_STATUS[$s])) { $w .= ' AND s.status=?'; $a[] = $s; }
+echo '<p class="help">সেলার আপনাদের কাছ থেকে প্রোডাক্ট ও কুপন কার্ড নিয়ে বিক্রি করে। কে কত নিল আর কত টাকা বাকি, নামে চাপলে দেখা যাবে।</p><details class="card"', $old ? ' open' : '', '><summary><b>নতুন সেলার যোগ করুন</b></summary>', form('add'), input('shop', 'দোকান বা এলাকার নাম', $g('shop'), 'required'), input('owner', 'সেলারের নাম', $g('owner'), 'required'), input('phone', 'মোবাইল নম্বর', $g('phone'), 'type="tel" required'), area('addr', 'ঠিকানা', $g('addr')), '<button>সেলার যোগ করুন</button></form></details>';
+$s = get('s'); $f = trim(get('q')); $w = '(s.shop LIKE ? OR s.owner LIKE ? OR s.phone LIKE ?)'; $a = ["%$f%", "%$f%", '%' . en($f) . '%']; if (isset(SELLER_STATUS[$s])) { $w .= ' AND s.status=?'; $a[] = $s; }
 [$lim, $pg] = pager((int)val("SELECT COUNT(*) FROM sellers s WHERE $w", $a), ['p' => 'sellers', 's' => $s, 'q' => $f]);
 echo '<form class="find"><input type="hidden" name="p" value="sellers">', select('s', 'অবস্থা', ['' => 'সব'] + SELLER_STATUS, $s), input('q', 'খুঁজুন', $f, 'type="search" placeholder="দোকান, নাম বা মোবাইল"'), '<button>দেখুন</button></form>';
-$l = rows("SELECT s.*,(SELECT COUNT(*) FROM products p WHERE p.seller_id=s.id) n FROM sellers s WHERE $w ORDER BY s.status='pending' DESC,s.id DESC$lim", $a); echo $l ? '' : none('কোনো সেলার নেই।');
-foreach ($l as $x) {
-  echo '<div class="card"><p>', tag(SELLER_STATUS[$x['status']], ['pending' => 'pending', 'approved' => 'delivered', 'rejected' => 'cancelled'][$x['status']]), '</p><h3>', h($x['shop']), '</h3><p>', h($x['owner']), ', <a href="tel:', h($x['phone']), '">', h($x['phone']), '</a><br>', h($x['addr']), '<small>', h($x['category'] ?: 'ধরন লেখা নেই'), ', ', bn($x['n']), 'টি প্রোডাক্ট, ', when($x['created_at'], false), '</small></p><div class="acts">';
-  if ($x['status'] !== 'approved') echo btn('status', ['id' => $x['id'], 'to' => 'approved'], 'অনুমোদন করুন', '');
-  if ($x['status'] !== 'rejected') echo btn('status', ['id' => $x['id'], 'to' => 'rejected'], 'বাতিল করুন', 'ghost', 'সেলার বাতিল করলে তার প্রোডাক্ট অ্যাপে দেখাবে না। বাতিল করবেন?');
-  echo btn('del', ['id' => $x['id']], 'মুছুন', 'danger', 'সেলার মুছবেন? তার প্রোডাক্টগুলো লুকানো হয়ে যাবে।'), '</div></div>';
-}
+$l = rows("SELECT s.*,(SELECT " . DUE_SQL . " FROM seller_entries WHERE seller_id=s.id) due,(SELECT COUNT(*) FROM coupons WHERE seller_id=s.id) cards FROM sellers s WHERE $w ORDER BY s.status='pending' DESC,s.id DESC$lim", $a); echo $l ? '' : none('কোনো সেলার নেই।');
+foreach ($l as $x) echo '<a class="card line" href="?p=sellers&id=', $x['id'], '"><div><b>', h($x['shop']), '</b><small>', h($x['owner']), ', ', h($x['phone']), '</small><small>কার্ড ', bn($x['cards']), '</small></div><div class="r">', $x['status'] === 'approved' ? '<small>' . ($x['due'] < 0 ? 'বেশি দিয়েছে' : 'বাকি') . '</small><b>' . tk(abs((int)$x['due'])) . '</b>' : $stag($x['status']), '</div></a>';
 echo $pg;
