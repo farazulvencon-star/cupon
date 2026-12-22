@@ -85,8 +85,20 @@ function seller_entry(int $sid, string $kind, array $in, string $admin): void {
     if ($sum > 4000000000) throw new UserError('টাকার পরিমাণ বেশি বড়।');
     q('INSERT INTO seller_entries (seller_id,kind,amount,cards,card_price,card_info,note,admin,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [$sid, $kind, $sum, $cards, $cp, $info, text($in['note'] ?? '', 200), $admin, now()]);
     $eid = (int)db()->lastInsertId();
+    if ($s['user_id']) notify((int)$s['user_id'], $give ? 'মাল দেওয়া হয়েছে' : 'মাল ফেরত নেওয়া হয়েছে', $s['shop'] . ', মোট ' . tk($sum) . ($cards ? ', কার্ড ' . bn($cards) . 'টি' : '') . '। হিসাব মিলিয়ে দেখুন।', 'sellers');
     foreach ($items as $i) q('INSERT INTO seller_items (entry_id,product_id,name,qty,price) VALUES (?,?,?,?,?)', [$eid, ...$i]);
   });
+}
+// সেলার অ্যাপে নিজের যে হিসাব দেখে। প্যানেলের নোট ও অ্যাডমিনের নাম এখানে যায় না।
+function seller_ledger(int $sid): array {
+  $t = row("SELECT COALESCE(SUM(CASE WHEN kind='give' THEN amount END),0) g,COALESCE(SUM(CASE WHEN kind='return' THEN amount END),0) r,COALESCE(SUM(CASE WHEN kind='pay' THEN amount END),0) p FROM seller_entries WHERE seller_id=?", [$sid]);
+  $c = row("SELECT COUNT(*) n,COALESCE(SUM(status='unused'),0) u,COALESCE(SUM(card_no IS NOT NULL),0) a FROM coupons WHERE seller_id=?", [$sid]);
+  $held = rows("SELECT MAX(i.name) name,SUM(CASE WHEN e.kind='give' THEN i.qty ELSE 0 END) g,SUM(CASE WHEN e.kind='return' THEN i.qty ELSE 0 END) r FROM seller_items i JOIN seller_entries e ON e.id=i.entry_id WHERE e.seller_id=? GROUP BY i.product_id ORDER BY 1", [$sid]);
+  $log = array_map(fn($e) => ['kind' => $e['kind'], 'amount' => (int)$e['amount'], 'cards' => (int)$e['cards'], 'card_price' => (int)$e['card_price'], 'card_info' => $e['card_info'], 'at' => $e['created_at'],
+    'items' => $e['kind'] === 'pay' ? [] : array_map(fn($i) => ['name' => $i['name'], 'qty' => (int)$i['qty'], 'price' => (int)$i['price']], rows('SELECT name,qty,price FROM seller_items WHERE entry_id=?', [$e['id']]))],
+    rows('SELECT * FROM seller_entries WHERE seller_id=? ORDER BY id DESC LIMIT 60', [$sid]));
+  return ['taken' => $t['g'] - $t['r'], 'paid' => (int)$t['p'], 'due' => $t['g'] - $t['r'] - $t['p'], 'cards' => (int)$c['n'], 'used' => (int)$c['a'], 'left' => (int)$c['u'],
+    'held' => array_map(fn($h) => ['name' => $h['name'], 'given' => (int)$h['g'], 'back' => (int)$h['r']], $held), 'log' => $log];
 }
 // সেলারদের টাকার হিসাব: দেওয়া মাল - ফেরত - টাকা পাওয়া = বাকি
 const DUE_SQL = "COALESCE(SUM(CASE WHEN kind='give' THEN CAST(amount AS SIGNED) ELSE -CAST(amount AS SIGNED) END),0)";

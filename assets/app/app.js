@@ -51,6 +51,7 @@ function prod(id) { return D.boot.products.filter(function (p) { return p.id ===
 function items() { return Object.keys(S.cart).map(function (id) { return { p: prod(id), q: S.cart[id] }; }).filter(function (x) { return x.p; }); }
 // নিজের কার্ড: অ্যাকাউন্টের গুলো আর এই ফোনে অ্যাক্টিভ করা গুলো একসঙ্গে
 function myCards() { var l = D.me.coupons.slice(), has = {}; l.forEach(function (c) { has[c.card_no] = 1; }); Store.get('cards', []).forEach(function (c) { if (!has[c.card_no]) l.push(c); }); return l; }
+function isSeller() { return D.me.sellers.some(function (s) { return s.ledger; }); }
 function draws() { return D.boot.draws || []; }
 function myWins() { var m = {}; myCards().forEach(function (c) { m[c.card_no] = 1; }); return draws().filter(function (d) { return d.winners.some(function (w) { return m[w.card_no]; }); }); }
 function live(c) { return c.live !== undefined ? c.live : new Date(c.expires_at.replace(' ', 'T') + '+06:00') > new Date(); }
@@ -63,8 +64,8 @@ function change(id, n) {
   if (v <= 0) delete S.cart[id]; else S.cart[id] = v;
   Store.set('cart', S.cart); return !hit;
 }
-var NEED = { checkout: 1, orders: 1, sellers: 1, sellerform: 1, profile: 1, notes: 1 };
-var LIVE = { home: 1, orders: 1, coupon: 1, notes: 1, draws: 1, sellers: 1, account: 1 }; // নতুন তথ্য এলে যে পাতাগুলো আবার আঁকা যায়
+var NEED = { checkout: 1, orders: 1, sellers: 1, sellerform: 1, ledger: 1, profile: 1, notes: 1 };
+var LIVE = { home: 1, orders: 1, coupon: 1, notes: 1, draws: 1, sellers: 1, ledger: 1, account: 1 }; // নতুন তথ্য এলে যে পাতাগুলো আবার আঁকা যায়
 
 /* চলাচল */
 function cur() { return S.stack[S.stack.length - 1]; }
@@ -92,7 +93,7 @@ function head(t, sub, right) { return '<header class="top' + (sub ? ' sub' : '')
 function nav(v) { return '<nav class="nav">' + [['home', 'হোম', 'home', 1], ['coupon', 'কুপন', 'card', on('coupon')], ['orders', 'অর্ডার', 'list', on('shop')], ['account', 'অ্যাকাউন্ট', 'user', 1]].filter(function (x) { return x[3]; }).map(function (x) { return '<button data-tab="' + x[0] + '"' + (v === x[0] ? ' class="on"' : '') + '>' + I[x[2]] + x[1] + '</button>'; }).join('') + '</nav>'; }
 function links() {
   return '<button data-go="profile">' + I.user + '<span>প্রোফাইল ও ঠিকানা</span></button>' + (on('shop') ? '<button data-tab="orders">' + I.list + '<span>আমার অর্ডার</span></button>' : '') + '<button data-go="fav">' + I.heart + '<span>পছন্দের তালিকা</span></button>'
-    + (on('draw') ? '<button data-go="draws">' + I.gift + '<span>লাকি ড্র</span></button>' : '') + (on('seller') ? '<button data-go="sellers">' + I.shop + '<span>সেলার রেজিস্ট্রেশন</span></button>' : '')
+    + (on('draw') ? '<button data-go="draws">' + I.gift + '<span>লাকি ড্র</span></button>' : '') + (on('seller') || isSeller() ? '<button data-go="sellers">' + I.shop + '<span>' + (isSeller() ? 'আমার সেলার হিসাব' : 'সেলার রেজিস্ট্রেশন') + '</span></button>' : '')
     + (set('facebook_url') ? '<button data-act="fb">' + I.fb + '<span>ফেসবুক পেজ</span></button>' : '') + (set('phone') ? '<button data-act="call">' + I.phone + '<span>কল করুন, ' + esc(set('phone')) + '</span></button>' : '');
 }
 function closeMenu() { var m = $('.pop'); if (m) m.remove(); return !!m; }
@@ -126,7 +127,7 @@ var V = {
       + (myWins().some(function (d) { return Store.get('winseen', []).indexOf(d.id) < 0; }) ? '<button class="box sell won" data-go="draws">' + I.gift + '<span><b>অভিনন্দন! আপনার কার্ড জিতেছে</b><br>ফল দেখতে চাপুন</span></button>' : '')
       + (on('coupon') ? '<button class="pcard" data-tab="coupon"><b>' + esc(set('coupon_title')) + '</b><p>' + esc(set('coupon_text')) + '</p><span class="strip">কুপন অ্যাক্টিভ করুন</span></button>' : '')
       + '<div class="chips">' + c.map(function (x) { return '<button data-cat="' + x.id + '"' + (S.cat === x.id ? ' class="on"' : '') + '>' + esc(x.name) + '</button>'; }).join('') + '</div><div id="list">' + cards(filtered()) + '</div>'
-      + (on('seller') ? '<button class="box sell" data-go="sellers">' + I.shop + '<span><b>আমাদের সেলার হোন</b><br><span class="mute">আমাদের প্রোডাক্ট ও কুপন কার্ড বিক্রি করুন</span></span></button>' : '') + '</main>' + nav('home');
+      + (on('seller') && !isSeller() ? '<button class="box sell" data-go="sellers">' + I.shop + '<span><b>আমাদের সেলার হোন</b><br><span class="mute">আমাদের প্রোডাক্ট ও কুপন কার্ড বিক্রি করুন</span></span></button>' : '') + '</main>' + nav('home');
   },
   product: function (id) {
     var p = prod(id); if (!p) return head('প্রোডাক্ট', 1) + '<main>' + empty('প্রোডাক্টটি এখন আর নেই', '', SHOPBTN) + '</main>';
@@ -166,7 +167,17 @@ var V = {
   },
   sellers: function () {
     var l = D.me.sellers;
-    return head('সেলার', 1, '') + '<main>' + (l.length ? l.map(function (x) { return '<div class="box"><div class="row"><b style="font-size:18px;min-width:0;overflow-wrap:anywhere">' + esc(x.shop) + '</b><span class="tag" style="margin-left:8px">' + esc(x.status) + '</span></div><p>' + esc(x.owner) + ', ' + esc(x.phone) + '</p><p class="mute">' + esc(x.addr) + '<br>আবেদন ' + day(x.created_at) + '</p></div>'; }).join('') : empty('আমাদের সেলার হোন', 'আমাদের প্রোডাক্ট ও কুপন কার্ড নিয়ে বিক্রি করতে আবেদন করুন। অনুমোদন হলে নোটিফিকেশন পাবেন।')) + '<button class="btn" data-go="sellerform">' + (l.length ? 'আরেকটি দোকানের আবেদন করুন' : 'রেজিস্ট্রেশন করুন') + '</button></main>';
+    return head('সেলার', 1, '') + '<main>' + (l.length ? l.map(function (x) { return '<div class="box"><div class="row"><b style="font-size:18px;min-width:0;overflow-wrap:anywhere">' + esc(x.shop) + '</b><span class="tag" style="margin-left:8px">' + esc(x.status) + '</span></div><p>' + esc(x.owner) + ', ' + esc(x.phone) + '</p><p class="mute">' + esc(x.addr) + '' + (x.ledger ? '' : '<br>আবেদন ' + day(x.created_at)) + '</p>' + (x.ledger ? '<div class="row due"><span>' + (x.ledger.due < 0 ? 'বেশি দিয়েছেন' : 'বাকি আছে') + '</span><span class="price">' + tk(Math.abs(x.ledger.due)) + '</span></div><button class="btn sm" data-go="ledger" data-a="' + x.id + '">পুরো হিসাব দেখুন</button>' : '') + '</div>'; }).join('') : empty('আমাদের সেলার হোন', 'আমাদের প্রোডাক্ট ও কুপন কার্ড নিয়ে বিক্রি করতে আবেদন করুন। অনুমোদন হলে নোটিফিকেশন পাবেন।')) + (!on('seller') ? '' : '<button class="btn' + (isSeller() ? ' line' : '') + '" data-go="sellerform">' + (l.length ? 'আরেকটি দোকানের আবেদন করুন' : 'রেজিস্ট্রেশন করুন') + '</button>') + '</main>';
+  },
+  ledger: function (id) {
+    var s = D.me.sellers.filter(function (x) { return x.id === +id && x.ledger; })[0];
+    if (!s) return head('সেলার হিসাব', 1, '') + '<main>' + empty('হিসাব পাওয়া যায়নি', 'সেলার হিসেবে অনুমোদন থাকলে এখানে হিসাব দেখা যায়।') + '</main>';
+    var g = s.ledger, cell = function (l, n, c) { return '<div' + (c ? ' class="' + c + '"' : '') + '><span>' + l + '</span><b>' + n + '</b></div>'; };
+    return head(esc(s.shop), 1, '') + '<main><div class="sums">' + cell('মাল নিয়েছেন', tk(g.taken)) + cell('টাকা দিয়েছেন', tk(g.paid)) + cell(g.due < 0 ? 'বেশি দিয়েছেন' : 'বাকি আছে', tk(Math.abs(g.due)), 'big') + cell('কার্ড নিয়েছেন', bn(g.cards)) + cell('অ্যাক্টিভ হয়েছে', bn(g.used)) + '</div>'
+      + (g.held.length ? '<h2>প্রোডাক্ট</h2><div class="box">' + g.held.map(function (h) { return '<div class="row led"><span>' + esc(h.name) + (h.back ? '<br><span class="mute">নিয়েছেন ' + bn(h.given) + ', ফেরত ' + bn(h.back) + '</span>' : '') + '</span><b>' + bn(h.given - h.back) + 'টি</b></div>'; }).join('') + '</div>' : '')
+      + '<h2>লেনদেন</h2>' + (g.log.length ? g.log.map(function (e) {
+        return '<div class="box"><div class="row"><b>' + { give: 'মাল নিয়েছেন', 'return': 'মাল ফেরত দিয়েছেন', pay: 'টাকা দিয়েছেন' }[e.kind] + '</b><b>' + (e.kind === 'give' ? '' : '− ') + tk(e.amount) + '</b></div><p class="mute">' + day(e.at) + '</p>' + e.items.map(function (i) { return '<p>' + esc(i.name) + ' × ' + bn(i.qty) + ', ' + tk(i.price) + ' করে</p>'; }).join('') + (e.cards ? '<p>কুপন কার্ড × ' + bn(e.cards) + (e.card_price ? ', ' + tk(e.card_price) + ' করে' : '') + '</p><p class="mute">' + esc(e.card_info) + '</p>' : '') + '</div>';
+      }).join('') : '<p class="mute">এখনো কোনো লেনদেন নেই।</p>') + '<p class="mute">হিসাবে ভুল মনে হলে আমাদের জানান।</p></main>';
   },
   sellerform: function () {
     var u = D.me.user || {};

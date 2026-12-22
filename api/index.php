@@ -59,7 +59,7 @@ function state(array $u): array {
     'user' => ['name' => $u['name'], 'phone' => $u['phone'], 'addr' => $u['addr']],
     'orders' => $orders, 'notes' => $notes,
     'coupons' => array_map(fn($c) => $c + ['live' => $c['status'] === 'active' && $c['expires_at'] > now()], rows("SELECT code,card_no,status,activated_at,expires_at FROM coupons WHERE user_id=? ORDER BY activated_at DESC,id DESC", [$id])),
-    'sellers' => array_map(function ($s) { $s['status'] = SELLER_STATUS[$s['status']] ?? $s['status']; return $s; }, rows('SELECT shop,owner,phone,addr,status,created_at FROM sellers WHERE user_id=? ORDER BY id DESC', [$id])),
+    'sellers' => array_map(function ($s) { $s['id'] = (int)$s['id']; $s['ledger'] = $s['status'] === 'approved' ? seller_ledger($s['id']) : null; $s['status'] = SELLER_STATUS[$s['status']] ?? $s['status']; return $s; }, rows('SELECT id,shop,owner,phone,addr,status,created_at FROM sellers WHERE user_id=? ORDER BY id DESC', [$id])),
   ];
 }
 
