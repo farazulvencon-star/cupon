@@ -1,0 +1,90 @@
+<?php
+declare(strict_types=1);
+// অ্যাপের API: POST api/?a=কাজ, বডি JSON, লগইন টোকেন X-Token হেডারে।
+require __DIR__ . '/../inc/core.php';
+require __DIR__ . '/../inc/shop.php';
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('Access-Control-Allow-Origin: *'); // কুকি ব্যবহার হয় না, তাই নিরাপদ; মোবাইল অ্যাপ থেকে ডাকতে লাগে
+header('Access-Control-Allow-Headers: Content-Type, X-Token');
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit;
+
+function out($d, int $code = 200): never { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
+function user(): array {
+  $t = $_SERVER['HTTP_X_TOKEN'] ?? '';
+  $u = $t ? row('SELECT u.* FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.hash=?', [hash('sha256', $t)]) : null;
+  if (!$u || $u['blocked']) out(['error' => 'আবার লগইন করুন।', 'login' => true], 401);
+  return $u;
+}
+function token(int $uid): string {
+  $t = bin2hex(random_bytes(32)); q('INSERT INTO tokens (hash,user_id,created_at) VALUES (?,?,?)', [hash('sha256', $t), $uid, now()]); return $t;
+}
+function need(string $k): void { if (setting($k) !== '1') throw new UserError('এই সুবিধা এখন বন্ধ আছে।'); }
+function ints(array $r, array $keys): array { foreach ($keys as $k) if ($r[$k] !== null) $r[$k] = (int)$r[$k]; return $r; }
+
+function boot(): array {
+  $s = settings();
+  return [
+    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller'])),
+    'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
+    'banners' => rows('SELECT title,image FROM banners WHERE active=1 ORDER BY sort,id'),
+    'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock']),
+      rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art,COALESCE(s.shop,'') seller FROM products p LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN sellers s ON s.id=p.seller_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) AND (s.id IS NULL OR s.status='approved') ORDER BY p.sort,p.id")),
+    'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ints($r, ['matches']), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
+  ];
+}
+function state(array $u): array {
+  $id = (int)$u['id'];
+  $orders = array_map(fn($o) => ints($o, ['id','total','delivery']) + ['items' => []], rows('SELECT id,total,delivery,status,created_at FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 50', [$id]));
+  foreach ($orders as &$o) { $o['status'] = ORDER_STATUS[$o['status']] ?? $o['status']; $o['items'] = array_map(fn($i) => ints($i, ['qty']), rows('SELECT name,qty FROM order_items WHERE order_id=?', [$o['id']])); }
+  unset($o);
+  $since = $u['created_at'];
+  $notes = rows('SELECT id,title,body,link,created_at FROM notifications WHERE user_id=? OR (user_id IS NULL AND created_at>=?) ORDER BY id DESC LIMIT 50', [$id, $since]);
+  foreach ($notes as &$n) { $n['seen'] = $n['id'] <= $u['notes_seen']; $n['id'] = (int)$n['id']; }
+  unset($n);
+  $draws = [];
+  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 20") as $d) {
+    $d['winners'] = array_map(fn($w) => ['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize'], 'mine' => (int)$w['user_id'] === $id],
+      rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id LIMIT 100', [$d['id']]));
+    $draws[] = $d;
+  }
+  return [
+    'user' => ['name' => $u['name'], 'phone' => $u['phone'], 'addr' => $u['addr']],
+    'orders' => $orders, 'notes' => $notes, 'draws' => $draws,
+    'coupons' => array_map(fn($c) => $c + ['live' => $c['status'] === 'active' && $c['expires_at'] > now()], rows("SELECT code,card_no,status,activated_at,expires_at FROM coupons WHERE user_id=? ORDER BY activated_at DESC,id DESC", [$id])),
+    'sellers' => array_map(function ($s) { $s['status'] = SELLER_STATUS[$s['status']] ?? $s['status']; return $s; }, rows('SELECT shop,owner,phone,addr,category,status,created_at FROM sellers WHERE user_id=? ORDER BY id DESC', [$id])),
+  ];
+}
+
+try {
+  $in = json_decode(file_get_contents('php://input') ?: '{}', true); if (!is_array($in)) $in = [];
+  $a = $_GET['a'] ?? 'boot';
+  if ($a !== 'boot' && $_SERVER['REQUEST_METHOD'] !== 'POST') out(['error' => 'POST দরকার।'], 405);
+  switch ($a) {
+    case 'boot': out(boot());
+    case 'register':
+      throttle('reg:' . ip(), 10, 60);
+      $name = text($in['name'] ?? '', 80, 'নাম লিখুন।'); $ph = phone($in['phone'] ?? ''); $pw = (string)($in['pass'] ?? '');
+      if (strlen($pw) < 6 || strlen($pw) > 72) throw new UserError('পাসওয়ার্ড অন্তত ৬ অক্ষরের দিন।');
+      try { q('INSERT INTO users (name,phone,pass,created_at) VALUES (?,?,?,?)', [$name, $ph, password_hash($pw, PASSWORD_DEFAULT), now()]); }
+      catch (PDOException $e) { if (dup($e)) throw new UserError('এই নম্বরে আগেই অ্যাকাউন্ট আছে। লগইন করুন।'); throw $e; }
+      out(['token' => token((int)db()->lastInsertId())]);
+    case 'login':
+      $ph = phone($in['phone'] ?? ''); throttle('login:' . $ph, 8, 15); throttle('loginip:' . ip(), 40, 15);
+      $u = row('SELECT * FROM users WHERE phone=?', [$ph]);
+      if (!$u || !password_verify((string)($in['pass'] ?? ''), $u['pass'])) throw new UserError('মোবাইল নম্বর বা পাসওয়ার্ড ঠিক নেই।');
+      if ($u['blocked']) throw new UserError('এই অ্যাকাউন্ট বন্ধ আছে। দোকানের সঙ্গে যোগাযোগ করুন।');
+      q('DELETE FROM attempts WHERE k=?', ['login:' . $ph]);
+      out(['token' => token((int)$u['id'])]);
+    case 'logout': q('DELETE FROM tokens WHERE hash=?', [hash('sha256', $_SERVER['HTTP_X_TOKEN'] ?? '')]); out(['ok' => 1]);
+    case 'state': out(state(user()));
+    case 'profile': $u = user(); q('UPDATE users SET name=?,addr=? WHERE id=?', [text($in['name'] ?? '', 80, 'নাম লিখুন।'), text($in['addr'] ?? '', 250), $u['id']]); out(['ok' => 1]);
+    case 'seen': $u = user(); q('UPDATE users SET notes_seen=(SELECT COALESCE(MAX(id),0) FROM notifications) WHERE id=?', [$u['id']]); out(['ok' => 1]);
+    case 'order': $u = user(); need('on_shop'); throttle('order:' . $u['id'], 20, 60); $r = place_order($u, $in);
+      if ($u['addr'] === '') q('UPDATE users SET addr=? WHERE id=?', [text($in['addr'], 250), $u['id']]); out($r);
+    case 'activate': $u = user(); need('on_coupon'); out(activate_coupon($u, $in['code'] ?? ''));
+    case 'seller': $u = user(); need('on_seller'); throttle('seller:' . $u['id'], 10, 60); add_seller($in, (int)$u['id'], 'pending'); out(['ok' => 1]);
+  }
+  out(['error' => 'অজানা অনুরোধ।'], 404);
+} catch (UserError $e) { out(['error' => $e->getMessage()], 422); }
+catch (Throwable $e) { error_log((string)$e); out(['error' => 'সার্ভারে সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।'], 500); }

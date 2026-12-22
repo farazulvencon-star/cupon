@@ -1,0 +1,29 @@
+// অ্যাপ ও সার্ভারের যোগাযোগ।
+// একই ডোমেইনে চললে ফাঁকা রাখুন। মোবাইল অ্যাপের ভেতরে বসালে আপনার ঠিকানা দিন, যেমন 'https://example.com/'
+var SERVER = '';
+var Store = {
+  get: function (k, d) { try { var v = window.Native ? Native.get(k) : localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set: function (k, v) { v = JSON.stringify(v); try { if (window.Native) Native.set(k, v); else localStorage.setItem(k, v); } catch (e) {} }
+};
+var EMPTY = { user: null, orders: [], notes: [], draws: [], coupons: [], sellers: [] };
+var D = { boot: Store.get('boot', null), me: Store.get('me', EMPTY), token: Store.get('token', '') };
+function digits(s) { return String(s).replace(/[০-৯]/g, function (c) { return '০১২৩৪৫৬৭৮৯'.indexOf(c); }).replace(/[^0-9]/g, ''); }
+
+var Api = {
+  call: function (a, body) {
+    var h = { 'Content-Type': 'application/json' }; if (D.token) h['X-Token'] = D.token;
+    return fetch(SERVER + 'api/?a=' + a, { method: 'POST', headers: h, body: JSON.stringify(body || {}) }).then(function (r) {
+      return r.json().then(function (j) {
+        if (r.ok) return j;
+        if (j.login) Api.forget();
+        throw { msg: j.error, login: j.login };
+      }, function () { throw { msg: 'সার্ভারে সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।' }; });
+    }, function () { throw { msg: 'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।' }; });
+  },
+  boot: function () { return Api.call('boot').then(function (b) { D.boot = b; Store.set('boot', b); }); },
+  state: function () { if (!D.token) return Promise.resolve(); return Api.call('state').then(function (s) { D.me = s; Store.set('me', s); }); },
+  enter: function (a, body) { return Api.call(a, body).then(function (r) { D.token = r.token; Store.set('token', r.token); return Api.state(); }); },
+  forget: function () { D.token = ''; D.me = EMPTY; Store.set('token', ''); Store.set('me', EMPTY); },
+  // কাজ শেষে নিজের তথ্য নতুন করে আনে; আনতে না পারলেও কাজটা সফল ধরা হয়
+  act: function (a, body) { return Api.call(a, body).then(function (r) { return Api.state().then(function () { return r; }, function () { return r; }); }); }
+};

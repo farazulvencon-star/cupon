@@ -1,0 +1,145 @@
+<?php
+declare(strict_types=1);
+// অর্ডার, কুপন ও লাকি ড্রয়ের নিয়ম। API ও অ্যাডমিন প্যানেল দুটোই এখান থেকে চলে।
+
+function place_order(array $user, array $in): array {
+  $name = text($in['name'] ?? '', 80, 'নাম লিখুন।'); $ph = phone($in['phone'] ?? ''); $addr = text($in['addr'] ?? '', 250, 'পুরো ঠিকানা লিখুন।');
+  $want = [];
+  foreach ((array)($in['items'] ?? []) as $id => $n) { $n = (int)$n; if ((int)$id > 0 && $n > 0) $want[(int)$id] = min($n, 99); }
+  if (!$want || count($want) > 60) throw new UserError('কার্ট খালি।');
+  ksort($want);
+  return tx(function () use ($user, $in, $name, $ph, $addr, $want) {
+    $items = []; $sub = 0;
+    foreach ($want as $id => $n) {
+      $p = row('SELECT * FROM products WHERE id=? AND active=1 FOR UPDATE', [$id]);
+      if (!$p) throw new UserError('কার্টের একটি পণ্য এখন আর নেই। কার্ট দেখে আবার অর্ডার করুন।');
+      if ($p['stock'] !== null) {
+        if ((int)$p['stock'] < $n) throw new UserError($p['name'] . ': স্টকে আছে ' . bn(max(0, (int)$p['stock'])) . 'টি।');
+        q('UPDATE products SET stock=stock-? WHERE id=?', [$n, $id]);
+      }
+      $items[] = [$id, trim($p['name'] . ' ' . $p['unit']), (int)$p['price'], $n]; $sub += $p['price'] * $n;
+    }
+    $fee = (int)setting('delivery_fee');
+    if ((int)($in['total'] ?? -1) !== $sub + $fee) throw new UserError('দাম বদলেছে। নতুন দাম দেখে আবার অর্ডার করুন।');
+    q('INSERT INTO orders (user_id,name,phone,addr,subtotal,delivery,total,created_at) VALUES (?,?,?,?,?,?,?,?)', [$user['id'], $name, $ph, $addr, $sub, $fee, $sub + $fee, now()]);
+    $oid = (int)db()->lastInsertId();
+    foreach ($items as $i) q('INSERT INTO order_items (order_id,product_id,name,price,qty) VALUES (?,?,?,?,?)', [$oid, ...$i]);
+    notify((int)$user['id'], 'অর্ডার পেয়েছি', 'অর্ডার নম্বর ' . bn($oid) . '। নিশ্চিত হলে জানানো হবে।', 'orders');
+    return ['id' => $oid];
+  });
+}
+function set_order_status(int $id, string $to): void {
+  if (!isset(ORDER_STATUS[$to])) throw new UserError('ভুল স্ট্যাটাস।');
+  tx(function () use ($id, $to) {
+    $o = row('SELECT * FROM orders WHERE id=? FOR UPDATE', [$id]);
+    if (!$o || $o['status'] === $to) return;
+    if ($o['status'] === 'cancelled') throw new UserError('বাতিল হওয়া অর্ডার আবার চালু করা যায় না।');
+    if ($to === 'cancelled') foreach (rows('SELECT product_id,qty FROM order_items WHERE order_id=? AND product_id IS NOT NULL', [$id]) as $i)
+      q('UPDATE products SET stock=stock+? WHERE id=? AND stock IS NOT NULL', [$i['qty'], $i['product_id']]);
+    q('UPDATE orders SET status=? WHERE id=?', [$to, $id]);
+    if ($o['user_id']) notify((int)$o['user_id'], 'অর্ডার ' . bn($id) . ': ' . ORDER_STATUS[$to], 'আপনার অর্ডারের অবস্থা বদলেছে।', 'orders');
+  });
+}
+function add_seller(array $in, ?int $userId, string $status): void {
+  $a = [$userId, text($in['shop'] ?? '', 100, 'দোকানের নাম লিখুন।'), text($in['owner'] ?? '', 80, 'মালিকের নাম লিখুন।'), phone($in['phone'] ?? ''),
+    text($in['addr'] ?? '', 250, 'দোকানের পুরো ঠিকানা লিখুন।'), text($in['category'] ?? '', 80), $status, now()];
+  try { q('INSERT INTO sellers (user_id,shop,owner,phone,addr,category,status,created_at) VALUES (?,?,?,?,?,?,?,?)', $a); }
+  catch (PDOException $e) { if (dup($e)) throw new UserError('এই মোবাইল নম্বর দিয়ে আগেই সেলার আছে।'); throw $e; }
+}
+
+/* ---------- কুপন ---------- */
+function random_digits(int $len): string { $s = (string)random_int(1, 9); while (strlen($s) < $len) $s .= random_int(0, 9); return $s; }
+
+function make_coupons(string $name, int $qty): int {
+  if ($qty < 1 || $qty > 5000) throw new UserError('একবারে ১ থেকে ৫০০০টি কুপন বানানো যায়।');
+  return tx(function () use ($name, $qty) {
+    q('INSERT INTO coupon_batches (name,qty,created_at) VALUES (?,?,?)', [$name, $qty, now()]);
+    $b = (int)db()->lastInsertId(); $left = $qty;
+    while ($left > 0) {
+      $codes = []; while (count($codes) < min(500, $left)) $codes['n' . random_digits(12)] = 1;
+      $codes = array_map(fn($c) => substr($c, 1), array_keys($codes));
+      $old = array_column(rows('SELECT code FROM coupons WHERE code IN (' . implode(',', array_fill(0, count($codes), '?')) . ')', $codes), 'code');
+      $codes = array_values(array_diff($codes, $old)); if (!$codes) continue;
+      $args = []; foreach ($codes as $c) array_push($args, $b, $c);
+      q('INSERT INTO coupons (batch_id,code) VALUES ' . implode(',', array_fill(0, count($codes), '(?,?)')), $args);
+      $left -= count($codes);
+    }
+    return $b;
+  });
+}
+function activate_coupon(array $user, $raw): array {
+  $code = digits($raw); $uid = (int)$user['id'];
+  if (strlen($code) !== 12) throw new UserError('কুপনের ১২টি সংখ্যা পুরো লিখুন।');
+  throttle('act:' . $uid, 15, 30); throttle('actip:' . ip(), 60, 30);
+  $c = row('SELECT * FROM coupons WHERE code=?', [$code]);
+  if (!$c || $c['status'] === 'blocked') throw new UserError('এই নম্বরের কোনো চালু কুপন নেই। কুপনের সঙ্গে মিলিয়ে আবার লিখুন।');
+  if ($c['status'] !== 'unused') throw new UserError((int)$c['user_id'] === $uid ? 'এই কুপন আপনি আগেই অ্যাক্টিভ করেছেন। কার্ড নম্বর নিচের তালিকায় আছে।' : 'এই কুপন আগেই অ্যাক্টিভ করা হয়েছে।');
+  $exp = now(max(1, (int)setting('coupon_days')));
+  for ($i = 0; ; $i++) {
+    $no = random_digits(10);
+    try {
+      $n = q("UPDATE coupons SET status='active',user_id=?,card_no=?,activated_at=?,expires_at=? WHERE id=? AND status='unused'", [$uid, $no, now(), $exp, $c['id']])->rowCount();
+      if (!$n) throw new UserError('এই কুপন আগেই অ্যাক্টিভ করা হয়েছে।');
+      break;
+    } catch (PDOException $e) { if (!dup($e) || $i > 20) throw $e; }
+  }
+  notify($uid, 'কুপন অ্যাক্টিভ হয়েছে', 'আপনার কার্ড নম্বর ' . $no, 'coupon');
+  return ['card_no' => $no, 'expires_at' => $exp];
+}
+
+/* ---------- লাকি ড্র ---------- */
+// ড্রতে থাকবে: অ্যাক্টিভ, মেয়াদ আছে, ইউজার ব্লক নয়; সেটিংস চালু থাকলে আগের জেতা কার্ড বাদ
+function pool_sql(): string {
+  return "FROM coupons c JOIN users u ON u.id=c.user_id WHERE c.status='active' AND c.expires_at>? AND u.blocked=0"
+    . (setting('exclude_winners') === '1' ? ' AND NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.coupon_id=c.id)' : '');
+}
+function pool_count(): int { return (int)val('SELECT COUNT(*) ' . pool_sql(), [now()]); }
+// একই ঘরে একই সংখ্যা কয়টি
+function match_count(string $a, string $b): int { return substr_count($a ^ $b, "\0"); }
+// যত মিল আছে তার সমান, না থাকলে ঠিক নিচের নিয়ম। $rules বড় থেকে ছোট সাজানো।
+function rule_for(array $rules, int $m): int { foreach ($rules as $r) if ($m >= $r['matches']) return (int)$r['matches']; return 0; }
+// শতাংশ অনুযায়ী এই ড্রয়ের সর্বোচ্চ মিল; ০ মানে কেউ জিতবে না
+function roll_target(array $rules): int {
+  $x = random_int(1, 100000); $sum = 0;
+  foreach ($rules as $r) { $sum += (int)round($r['chance'] * 1000); if ($x <= $sum) return (int)$r['matches']; }
+  return 0;
+}
+// সমান সম্ভাবনায় একটি কার্ড নিয়ে তার সঙ্গে ঠিক $target টি সংখ্যা মেলে এমন নম্বর বানায়,
+// আর দেখে নেয় অন্য কোনো কার্ড তার চেয়ে বড় পুরস্কারে চলে যায়নি।
+function make_number(array $cards, array $rules, int $target): array {
+  $best = null; $end = microtime(true) + 5; $n = count($cards);
+  for ($t = 0; $t < 3000 && microtime(true) < $end; $t++) {
+    if ($target) {
+      $card = $cards[random_int(0, $n - 1)]; $pos = range(0, 9);
+      for ($i = 9; $i > 0; $i--) { $j = random_int(0, $i); [$pos[$i], $pos[$j]] = [$pos[$j], $pos[$i]]; }
+      $num = $card;
+      foreach (array_slice($pos, $target) as $p) { do { $d = (string)random_int($p === 0 ? 1 : 0, 9); } while ($d === $card[$p]); $num[$p] = $d; }
+    } else $num = random_digits(10);
+    $max = 0; foreach ($cards as $c) { $m = match_count($c, $num); if ($m > $max) $max = $m; }
+    if (rule_for($rules, $max) === $target) return [$num, $max];
+    if ($best === null || $max < $best[1]) $best = [$num, $max];
+  }
+  return $best; // কার্ড এত বেশি যে কম মিলের স্তর এড়ানো যায়নি
+}
+function run_draw(int $id, int $adminId): void {
+  @set_time_limit(120);
+  tx(function () use ($id, $adminId) {
+    $d = row('SELECT * FROM draws WHERE id=? FOR UPDATE', [$id]);
+    if (!$d || $d['status'] !== 'ready') throw new UserError('এই ড্র আগেই হয়ে গেছে।');
+    $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC');
+    if (!$rules) throw new UserError('আগে ড্রয়ের নিয়ম ঠিক করুন।');
+    $pool = rows('SELECT c.id,c.card_no,c.user_id,u.name,u.phone ' . pool_sql() . ' ORDER BY c.id', [now()]);
+    if (!$pool) throw new UserError('ড্র করার মতো কোনো চালু কার্ড নেই।');
+    $target = roll_target($rules);
+    [$num, $max] = make_number(array_column($pool, 'card_no'), $rules, $target);
+    $by = array_column($rules, null, 'matches');
+    foreach ($pool as $c) {
+      $m = match_count($c['card_no'], $num); $r = rule_for($rules, $m); if (!$r) continue;
+      q('INSERT INTO draw_winners (draw_id,coupon_id,user_id,card_no,name,phone,matches,title,prize) VALUES (?,?,?,?,?,?,?,?,?)',
+        [$id, $c['id'], $c['user_id'], $c['card_no'], $c['name'], $c['phone'], $m, $by[$r]['title'], $by[$r]['prize']]);
+      notify((int)$c['user_id'], 'অভিনন্দন! আপনি জিতেছেন', $d['title'] . ': ' . $by[$r]['title'] . ($by[$r]['prize'] !== '' ? ', ' . $by[$r]['prize'] : '') . '। কার্ড ' . $c['card_no'], 'draws');
+    }
+    q("UPDATE draws SET status='done',winning_no=?,target=?,best=?,eligible=?,rules=?,admin_id=?,run_at=? WHERE id=?",
+      [$num, $target, $max, count($pool), json_encode($rules, JSON_UNESCAPED_UNICODE), $adminId, now(), $id]);
+  });
+}
