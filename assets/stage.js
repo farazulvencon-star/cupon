@@ -138,17 +138,37 @@ async function play(get) {
 }
 $('#go').onclick = function () { play(function () { return post(C.demo ? 'demo' : 'run'); }); };
 $('#again').onclick = function () { play(function () { return Promise.resolve(result); }); };
-$('#next').onclick = function () { var b = this; b.disabled = true; post('next').then(function (r) { location.href = 'stage.php?id=' + r.id; }, function (e) { b.disabled = false; say(e.message); }); };
+$('#next').onclick = function () { var b = this; b.disabled = true; post('next').then(function (r) { // পাতা না বদলে, যাতে ফুলস্ক্রিন থেকে যায়
+    b.disabled = false; history.replaceState(null, '', 'stage.php?id=' + r.id); document.title = r.title; result = null; C.pool = r.pool; reset(); ui(false); idle();
+  }, function (e) { b.disabled = false; say(e.message); }); };
 $('#skip').onclick = function () { speed = 6; };
-$('#mute').onclick = function () { muted = !muted; if (out) out.gain.value = muted ? 0 : .5; this.setAttribute('aria-pressed', muted); this.textContent = muted ? 'শব্দ চালু' : 'শব্দ বন্ধ'; };
+$('#mute').onclick = function () { muted = !muted; if (out) out.gain.value = muted ? 0 : .5; $('#mute').setAttribute('aria-pressed', muted); $('#mute').textContent = muted ? 'শব্দ চালু' : 'শব্দ বন্ধ'; };
 $('#full').onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); };
 var qt; function wake() { B.remove('quiet'); clearTimeout(qt); qt = setTimeout(function () { if (busy) B.add('quiet'); }, 2500); } // ড্র চলার সময় বাটন ও মাউস লুকায়
 addEventListener('mousemove', wake); addEventListener('touchstart', wake); addEventListener('resize', size);
-document.addEventListener('fullscreenchange', function () { $('#full').textContent = document.fullscreenElement ? 'ছোট করুন' : 'ফুলস্ক্রিন'; setTimeout(size, 60); });
 
-size(); ui(false);
-say(C.demo ? 'শব্দ ও পর্দা ঠিক আছে কি না দেখে নিন' : result ? 'এই ড্র হয়ে গেছে' : C.pool ? bn(C.pool) + 'টি কার্ড ড্রতে আছে' : 'ড্র করার মতো কোনো চালু কার্ড নেই');
-if (!C.demo && !result && !C.pool) $('#go').disabled = true;
+function idle() {
+  say(C.demo ? 'শব্দ ও পর্দা ঠিক আছে কি না দেখে নিন' : result ? 'এই ড্র হয়ে গেছে' : C.pool ? bn(C.pool) + 'টি কার্ড ড্রতে আছে' : 'ড্র করার মতো কোনো চালু কার্ড নেই');
+  $('#go').disabled = !C.demo && !result && !C.pool;
+}
+
+/* কিবোর্ড: Space বা Enter দিয়ে শুরু, ড্র হয়ে গেলে আবার দেখান */
+function press(id) { var b = $(id); if (!b.hidden && !b.disabled) b.click(); }
+function main() { if (busy) return; if (result && !C.demo) press('#again'); else press('#go'); }
+document.addEventListener('keydown', function (e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; var k = e.key.toLowerCase(), enter = k === ' ' || k === 'enter';
+  if (enter && !B.contains('fs') && document.activeElement.closest('.tools')) return; // নিচের ছোট বাটন ট্যাব দিয়ে ধরা থাকলে সেটাই চলবে
+  var act = enter ? main : { n: function () { press('#next'); }, f: function () { press('#full'); }, m: function () { press('#mute'); }, s: function () { press('#skip'); } }[k];
+  if (act) { e.preventDefault(); if (!e.repeat) act(); }
+});
+document.addEventListener('keyup', function (e) { if (e.key === ' ' && !document.activeElement.closest('.tools')) e.preventDefault(); });
+// টাচ স্ক্রিনে কিবোর্ড নেই, তাই ফুলস্ক্রিনে পর্দায় ছুঁলেও চলে
+document.addEventListener('click', function (e) { if (e.pointerType === 'touch' && B.contains('fs') && !e.target.closest('button,a')) main(); });
+var fsq = matchMedia('(display-mode: fullscreen)'); // F11 দিয়ে করলেও ধরে
+function full() { var on = !!document.fullscreenElement || fsq.matches; if (on !== B.contains('fs')) { B.toggle('fs', on); if (on && document.activeElement) document.activeElement.blur(); } $('#full').textContent = on ? 'ছোট করুন' : 'ফুলস্ক্রিন'; setTimeout(size, 60); }
+document.addEventListener('fullscreenchange', full); if (fsq.addEventListener) fsq.addEventListener('change', full); full();
+
+size(); ui(false); idle();
 size(); fill(); requestAnimationFrame(frame);
 if (document.fonts && document.fonts.load) document.fonts.load('800 40px Anek', '0').then(size, function () {});
 })();

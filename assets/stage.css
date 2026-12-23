@@ -18,7 +18,7 @@ body.hot .bulbs:before,body.hot .bulbs:after{animation-duration:.36s}body.hot .b
 main{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;padding:38px 16px 44px;text-align:center}
 header{display:flex;align-items:center;gap:calc(var(--u)*1.6);flex:none;max-width:100%}
 header img{height:calc(var(--u)*7 + 12px);max-width:24vw;object-fit:contain;background:#fff;border-radius:14px;padding:6px}
-header div{min-width:0;text-align:left}header p{font-size:calc(var(--u)*1.5 + 8px);line-height:1.2;color:#CDEBFC}
+h1{min-width:0;text-align:left}
 h1{font-size:calc(var(--u)*3.6 + 12px);line-height:1.2;font-weight:800;text-shadow:0 3px 0 rgba(3,32,52,.5);overflow-wrap:anywhere}
 .demo{background:#fff;color:#8F1C15;font-weight:700;font-size:calc(var(--u)*1.1 + 9px);padding:3px 18px;border-radius:30px;margin-top:6px;z-index:6}
 #mid{position:relative;flex:1;width:100%;min-height:0;margin:8px 0}
@@ -78,3 +78,7 @@ body.done #win{display:flex}body.done #prizes{opacity:0}
  .tk{--z:calc(var(--u)*1.7 + 6px)}
 }
 header{transition:transform .5s}
+.keys{flex:none;font-size:15px;color:#CDEBFC;margin-top:10px}kbd{font:inherit;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:2px 9px;margin:0 4px 0 14px}
+@media(hover:none),(max-width:900px){.keys{display:none}}
+/* ফুলস্ক্রিনে কোনো বাটন নয়, শুধু ড্র */
+.fs nav,.fs .tools,.fs .keys{display:none!important}.fs{cursor:none}

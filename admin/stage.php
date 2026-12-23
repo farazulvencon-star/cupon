@@ -35,7 +35,7 @@ try {
     if ($do === 'run') { run_draw($id, (int)$me['id']); logit('ড্র সম্পন্ন: ' . $d['title']); $out(stage_result($id)); }
     if ($do === 'next') { // একই নামে পরের ড্র: "মেগা ড্র" -> "মেগা ড্র (২)"
       $base = preg_replace('/ \([০-৯]+\)$/u', '', $d['title']); $n = 2; while (val('SELECT id FROM draws WHERE title=?', [$t = mb_substr($base, 0, 110) . ' (' . bn($n) . ')'])) $n++;
-      q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$t, date('Y-m-d')]); $new = (int)db()->lastInsertId(); logit("নতুন ড্র: $t"); $out(['id' => $new]);
+      q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$t, date('Y-m-d')]); $new = (int)db()->lastInsertId(); logit("নতুন ড্র: $t"); $out(['id' => $new, 'title' => $t, 'pool' => pool_count()]);
     }
     throw new UserError('অজানা অনুরোধ।');
   } catch (UserError $e) { $out(['error' => $e->getMessage()], 422); }
@@ -60,7 +60,7 @@ try {
 <main>
   <header>
     <?php if ($logo !== ''): ?><img src="../media.php?f=<?= h($logo) ?>" alt=""><?php endif ?>
-    <div><p><?= h(setting('shop_name')) ?></p><h1><?= h($demo ? 'লাকি ড্র' : $d['title']) ?></h1></div>
+    <h1><?= h(setting('shop_name')) ?></h1>
   </header>
   <?php if ($demo): ?><p class="demo">মহড়া চলছে, এটা আসল ড্র নয়</p><?php endif ?>
   <section id="mid">
@@ -76,6 +76,7 @@ try {
     <button id="again" hidden>আবার দেখান</button>
     <button id="next" hidden>পরের ড্র</button>
   </nav>
+  <p class="keys"><kbd>Space</kbd> শুরু বা আবার দেখান <kbd>N</kbd> পরের ড্র <kbd>F</kbd> ফুলস্ক্রিন <kbd>M</kbd> শব্দ <kbd>S</kbd> দ্রুত</p>
 </main>
 <div class="tools"><button id="skip" hidden>দ্রুত</button><button id="mute" aria-pressed="false">শব্দ বন্ধ</button><button id="full">ফুলস্ক্রিন</button><a href="./?p=draws">প্যানেল</a></div>
 </body>
