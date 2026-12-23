@@ -23,9 +23,22 @@ if (isset($_GET['id'])) {
   if ($x) echo btn('del', ['id' => $id], 'প্রোডাক্ট মুছুন', 'danger', 'প্রোডাক্টটি মুছবেন? আগের অর্ডারে এর নাম থেকে যাবে।');
   return;
 }
-$f = trim(get('q')); $a = ['%' . $f . '%'];
-[$lim, $pg] = pager((int)val('SELECT COUNT(*) FROM products WHERE name LIKE ?', $a), ['p' => 'products', 'q' => $f]);
-echo '<p><a class="b" href="?p=products&id=0">নতুন প্রোডাক্ট যোগ করুন</a></p><form class="find"><input type="hidden" name="p" value="products">', input('q', 'খুঁজুন', $f, 'type="search" placeholder="প্রোডাক্টের নাম"'), '<button>দেখুন</button></form>';
-$l = rows("SELECT p.*,c.name cat FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.name LIKE ? ORDER BY p.sort,p.id$lim", $a); echo $l ? '' : none('কোনো প্রোডাক্ট নেই।');
-foreach ($l as $x) echo '<a class="card line" href="?p=products&id=', $x['id'], '">', $x['image'] ? '<img src="../media.php?f=' . h($x['image']) . '" alt="">' : '<i class="ph"></i>', '<div><b>', h($x['name']), '</b><small>', h(implode(', ', array_filter([$x['unit'], $x['cat']]))), '</small></div><div class="r"><b>', tk($x['price']), '</b>', !$x['active'] ? tag('লুকানো', 'cancelled') : ($x['stock'] === null ? '' : tag('স্টক ' . bn($x['stock']), (int)$x['stock'] < 5 ? 'pending' : '')), '</div></a>';
-echo $pg;
+if ($do === 'toggle') { q('UPDATE products SET active=1-active WHERE id=?', [(int)post('id')]); logit('প্রোডাক্ট দেখানো/লুকানো: ' . val('SELECT name FROM products WHERE id=?', [(int)post('id')])); go(str_starts_with(post('back'), '?p=products') ? post('back') : '?p=products'); }
+if ($do === 'quick') { // এক পাতায় সবগুলোর দাম ও স্টক
+  tx(function () { foreach ((array)($_POST['price'] ?? []) as $id => $p) { $p = small_int($p, 'দাম'); if (!$p) throw new UserError('দাম ফাঁকা রাখা যাবে না।'); $st = digits($_POST['stock'][$id] ?? ''); q('UPDATE products SET price=?,stock=?,old_price=CASE WHEN old_price>? THEN old_price ELSE NULL END WHERE id=?', [$p, $st === '' ? null : small_int($st, 'স্টক'), $p, (int)$id]); } });
+  logit('দাম ও স্টক একসঙ্গে বদল'); flash('দাম ও স্টক সেভ হয়েছে।'); go('?p=products');
+}
+$f = trim(get('q')); $s = get('s'); $cat = (int)get('c'); $w = 'p.name LIKE ?'; $a = ['%' . $f . '%']; if ($cat) { $w .= ' AND p.category_id=?'; $a[] = $cat; }
+$W = ['' => '', 'on' => ' AND p.active=1', 'off' => ' AND p.active=0', 'low' => ' AND p.stock IS NOT NULL AND p.stock<5']; if (!isset($W[$s])) $s = '';
+$c = row("SELECT COUNT(*) al,COALESCE(SUM(active=1),0) ac,COALESCE(SUM(active=0),0) hi,COALESCE(SUM(stock IS NOT NULL AND stock<5),0) lo FROM products p WHERE $w", $a); $w .= $W[$s];
+$keep = array_filter(['p' => 'products', 'q' => $f, 'c' => $cat]); [$lim, $pg] = pager((int)val("SELECT COUNT(*) FROM products p WHERE $w", $a), $keep + ['s' => $s]);
+$l = rows("SELECT p.*,c.name cat FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE $w ORDER BY p.sort,p.id$lim", $a); $quick = get('quick') === '1';
+$pic = fn($x) => $x['image'] ? '<img src="../media.php?f=' . h($x['image']) . '" alt="">' : '<i class="ph0"></i>'; $nm = fn($x) => $pic($x) . '<span><b>' . h($x['name']) . '</b><small>' . h(implode(', ', array_filter([$x['unit'], $x['cat']]))) . '</small></span>';
+if ($quick) {
+  echo '<p class="crumb"><a href="?p=products">সব প্রোডাক্ট</a></p>', form('quick'), table(['প্রোডাক্ট', 'দাম (টাকা)', 'স্টক'], array_map(fn($x) => ['<div class="main pr">' . $nm($x) . '</div>', '<input name="price[' . $x['id'] . ']" value="' . h($x['price']) . '" inputmode="numeric" aria-label="দাম">', '<input name="stock[' . $x['id'] . ']" value="' . h($x['stock']) . '" inputmode="numeric" placeholder="সীমাহীন" aria-label="স্টক">'], $l), 'কোনো প্রোডাক্ট নেই।'), '<div class="savebar"><button>সব সেভ করুন</button></div></form>'; return;
+}
+echo '<div class="acts" style="margin:0 0 16px"><a class="b" href="?p=products&id=0">নতুন প্রোডাক্ট</a><a class="ghost" href="?', h(http_build_query($keep + ['s' => $s, 'n' => get('n') ?: 1, 'quick' => 1])), '">দাম ও স্টক একসঙ্গে বদলান</a></div>', tabs(['' => ['সব', $c['al']], 'on' => ['অ্যাপে আছে', $c['ac']], 'off' => ['লুকানো', $c['hi']], 'low' => ['স্টক কম', $c['lo']]], $s, 's', $keep),
+  '<form class="find"><input type="hidden" name="p" value="products"><input type="hidden" name="s" value="', h($s), '">', input('q', 'খুঁজুন', $f, 'type="search" placeholder="প্রোডাক্টের নাম"'), select('c', 'ক্যাটাগরি', ['' => 'সব'] + array_column(rows('SELECT id,name FROM categories ORDER BY sort,id'), 'name', 'id'), $cat ?: ''), '<button>দেখুন</button></form>';
+$back = '?' . http_build_query($keep + ['s' => $s, 'n' => get('n') ?: 1]);
+echo table(['প্রোডাক্ট', 'দাম', 'স্টক', 'অ্যাপে', ''], array_map(fn($x) => ['<a class="main pr" href="?p=products&id=' . $x['id'] . '">' . $nm($x) . '</a>', '<b class="amt">' . tk($x['price']) . '</b>' . ($x['old_price'] ? '<small><s>' . tk($x['old_price']) . '</s></small>' : ''), $x['stock'] === null ? 'সীমাহীন' : ((int)$x['stock'] < 5 ? tag((int)$x['stock'] ? 'মাত্র ' . bn($x['stock']) : 'শেষ', 'cancelled') : bn($x['stock'])), $x['active'] ? tag('দেখাচ্ছে', 'delivered') : tag('লুকানো'),
+  '<div class="ra">' . btn('toggle', ['id' => $x['id'], 'back' => $back], $x['active'] ? 'লুকান' : 'দেখান', 'ghost sm') . '<a class="b sm" href="?p=products&id=' . $x['id'] . '">বদলান</a></div>'], $l), 'কোনো প্রোডাক্ট নেই।'), $pg;

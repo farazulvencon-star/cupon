@@ -20,15 +20,15 @@ function user(): array {
 function token(int $uid): string {
   $t = bin2hex(random_bytes(32)); q('INSERT INTO tokens (hash,user_id,created_at) VALUES (?,?,?)', [hash('sha256', $t), $uid, now()]); return $t;
 }
-function need(string $k): void { if (setting($k) !== '1') throw new UserError('এই সুবিধা এখন বন্ধ আছে।'); }
+function need(string $k): void { if (setting($k) !== '1' || setting('app_off') === '1') throw new UserError('এই সুবিধা এখন বন্ধ আছে।'); }
 function ints(array $r, array $keys): array { foreach ($keys as $k) if ($r[$k] !== null) $r[$k] = (int)$r[$k]; return $r; }
 
 function boot(): array {
   $s = settings();
   return [
-    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller'])),
+    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn'])),
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
-    'banners' => rows('SELECT title,image FROM banners WHERE active=1 ORDER BY sort,id'),
+    'banners' => rows('SELECT title,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock']),
       rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
     'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ints($r, ['matches']), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],

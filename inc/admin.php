@@ -70,14 +70,47 @@ function upload(string $field, int $maxw, bool $png = false): string {
 }
 function drop_image(string $n): void { if (preg_match('/^[a-f0-9]{20}\.(jpg|png)$/', $n)) @unlink(upload_dir() . '/' . $n); }
 
-const MENU = ['home'=>'ড্যাশবোর্ড','orders'=>'অর্ডার','products'=>'প্রোডাক্ট','categories'=>'ক্যাটাগরি','banners'=>'ব্যানার','sellers'=>'সেলার','coupons'=>'কুপন শিট','cards'=>'কার্ড নম্বর','draws'=>'লাকি ড্র','users'=>'ইউজার','notify'=>'নোটিফিকেশন','settings'=>'অ্যাপ সেটিংস','admins'=>'অ্যাডমিন'];
+const MENU = ['home'=>'ড্যাশবোর্ড','orders'=>'অর্ডার','products'=>'প্রোডাক্ট','categories'=>'ক্যাটাগরি','sellers'=>'সেলার','coupons'=>'কুপন শিট','cards'=>'কুপনের হিসাব','draws'=>'লাকি ড্র','settings'=>'অ্যাপ কন্ট্রোল','banners'=>'ব্যানার','notify'=>'নোটিফিকেশন','users'=>'ইউজার','admins'=>'অ্যাডমিন'];
+const GROUPS = ['' => ['home'], 'বিক্রি' => ['orders','products','categories','sellers'], 'কুপন ও ড্র' => ['coupons','cards','draws'], 'অ্যাপ' => ['settings','banners','notify'], 'মানুষ' => ['users','admins']];
+const ICON = ['home'=>'M3 11l9-8 9 8M5 10v10h14V10','orders'=>'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6','products'=>'M5 8h14l1 13H4zM8.5 8a3.5 3.5 0 017 0','categories'=>'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z','sellers'=>'M4 10v10h16V10M3 9l2-5h14l2 5H3zM10 20v-5h4v5',
+  'coupons'=>'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v10','cards'=>'M4 20V10M10 20V4M16 20v-8M21 20H3','draws'=>'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8','settings'=>'M7 2h10v20H7zM11 18h2','banners'=>'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5','notify'=>'M6 16V10.5a6 6 0 0112 0V16l2 2.5H4zM10 21.5h4','users'=>'M12 4a4 4 0 100 8 4 4 0 000-8M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7','admins'=>'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4'];
+function icon(string $k): string { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . ICON[$k] . '"/></svg>'; }
+
+// ভাগ করা ট্যাব: [মান => [নাম, সংখ্যা]]
+function tabs(array $opts, string $cur, string $key, array $keep): string {
+  $s = '<div class="tabs">'; foreach ($opts as $k => $o) $s .= '<a href="?' . h(http_build_query($keep + ($k === '' ? [] : [$key => $k]))) . '"' . ((string)$k === $cur ? ' class="on" aria-current="true"' : '') . '>' . h($o[0]) . (isset($o[1]) ? '<em>' . bn(number_format((int)$o[1])) . '</em>' : '') . '</a>';
+  return $s . '</div>';
+}
+// তালিকা: বড় পর্দায় টেবিল, ফোনে কার্ড। $rows-এর ঘরগুলো HTML, তাই আগেই h() করা থাকতে হবে।
+function table(array $heads, array $rows, string $empty): string {
+  if (!$rows) return none($empty);
+  $s = '<div class="tw"><table class="tb"><thead><tr>'; foreach ($heads as $x) $s .= '<th>' . $x . '</th>'; $s .= '</tr></thead><tbody>';
+  foreach ($rows as $r) { $s .= '<tr>'; foreach (array_values($r) as $i => $c) $s .= '<td data-l="' . h($heads[$i]) . '"' . ($c === '' ? ' class="nil"' : '') . '><div>' . $c . '</div></td>'; $s .= '</tr>'; }
+  return $s . '</tbody></table></div>';
+}
+function csv_out(string $file, array $heads, iterable $rows): never {
+  while (ob_get_level()) ob_end_clean();
+  header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="' . $file . '-' . date('Y-m-d') . '.csv"');
+  $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF"); fputcsv($o, $heads, ',', '"', '');
+  // = + - @ দিয়ে শুরু হলে Excel সূত্র ভেবে চালায়, তাই আগে ' বসে
+  foreach ($rows as $r) fputcsv($o, array_map(fn($x) => preg_match('/^\s*[=+\-@]/', (string)$x) ? "'" . $x : (string)$x, $r), ',', '"', ''); exit;
+}
+function phone_link(string $p): string { return $p === '' ? '' : '<a class="ph" href="tel:' . h($p) . '">' . h($p) . '</a>'; }
+// তারিখের সীমা: [শর্ত, মান]
+function between(string $col, string $from, string $to): array {
+  $w = ''; $a = []; $ok = fn($d) => preg_match('/^\d{4}-\d\d-\d\d$/D', $d);
+  if ($ok($from)) { $w .= " AND $col>=?"; $a[] = "$from 00:00:00"; } if ($ok($to)) { $w .= " AND $col<=?"; $a[] = "$to 23:59:59"; } return [$w, $a];
+}
 function logo_html(): string { return setting('logo') !== '' ? '<img class="logo" src="../media.php?f=' . h(setting('logo')) . '" alt="">' : ''; }
 function page_top(string $title, string $on = ''): string {
-  $s = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . h($title) . '</title><meta name="theme-color" content="#0274B3">' . (setting('logo') !== '' ? '<link rel="icon" href="../media.php?f=' . h(setting('logo')) . '">' : '') . '<link rel="stylesheet" href="../assets/admin.css"><script src="../assets/admin.js" defer></script></head><body>';
+  $s = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . h($title) . '</title><meta name="theme-color" content="#0274B3">' . (setting('logo') !== '' ? '<link rel="icon" href="../media.php?f=' . h(setting('logo')) . '">' : '') . '<link rel="stylesheet" href="../assets/admin.css"><script src="../assets/admin.js" defer></script></head><body' . ($on !== '' && ($_COOKIE['navoff'] ?? '') === '1' ? ' class="navoff"' : '') . '>';
   if ($on === '') return $s . '<main class="solo">' . logo_html();
   $wait = ['orders' => (int)val("SELECT COUNT(*) FROM orders WHERE status='pending'"), 'sellers' => (int)val("SELECT COUNT(*) FROM sellers WHERE status='pending'")];
-  $s .= '<header class="bar"><button class="burger" type="button" aria-label="মেনু" aria-expanded="false">☰</button>' . logo_html() . '<b>' . h(setting('shop_name')) . '</b></header><nav class="side">' . logo_html() . '<b class="brand">' . h(setting('shop_name')) . '</b>';
-  foreach (MENU as $k => $v) $s .= '<a href="?p=' . $k . '"' . ($k === $on ? ' class="on" aria-current="page"' : '') . '>' . $v . (!empty($wait[$k]) ? '<em>' . bn($wait[$k]) . '</em>' : '') . '</a>';
+  $s .= '<header class="bar"><button class="burger" type="button" aria-label="মেনু দেখান বা লুকান" aria-controls="side"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg></button><b>' . h($title) . '</b><a href="../" target="_blank">অ্যাপ দেখুন</a></header><nav class="side" id="side"><div class="brand">' . logo_html() . '<b>' . h(setting('shop_name')) . '</b></div>';
+  foreach (GROUPS as $g => $ks) {
+    if ($g !== '') $s .= '<p>' . $g . '</p>';
+    foreach ($ks as $k) $s .= '<a href="?p=' . $k . '"' . ($k === $on ? ' class="on" aria-current="page"' : '') . '>' . icon($k) . '<span>' . MENU[$k] . '</span>' . (!empty($wait[$k]) ? '<em>' . bn($wait[$k]) . '</em>' : '') . '</a>';
+  }
   return $s . form('logout') . '<button class="out">লগআউট</button></form></nav><main><h1>' . h($title) . '</h1>';
 }
 function flash_html(): string { $f = $_SESSION['flash'] ?? null; unset($_SESSION['flash']); return $f ? '<p class="flash' . ($f[1] ? ' bad' : '') . '" role="status">' . h($f[0]) . '</p>' : ''; }

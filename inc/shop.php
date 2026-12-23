@@ -19,6 +19,7 @@ function place_order(array $user, array $in): array {
       }
       $items[] = [$id, trim($p['name'] . ' ' . $p['unit']), (int)$p['price'], $n]; $sub += $p['price'] * $n;
     }
+    $min = (int)setting('min_order'); if ($sub < $min) throw new UserError('কমপক্ষে ' . tk($min) . ' টাকার পণ্য নিতে হবে।');
     $fee = (int)setting('delivery_fee');
     if ((int)($in['total'] ?? -1) !== $sub + $fee) throw new UserError('দাম বদলেছে। নতুন দাম দেখে আবার অর্ডার করুন।');
     q('INSERT INTO orders (user_id,name,phone,addr,subtotal,delivery,total,created_at) VALUES (?,?,?,?,?,?,?,?)', [$user['id'], $name, $ph, $addr, $sub, $fee, $sub + $fee, now()]);

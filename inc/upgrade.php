@@ -1,10 +1,21 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
+const SCHEMA = 3;
 function upgrade_db(): void {
-  if ((int)setting('schema') >= 2) return;
+  if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
-  if ((int)(settings(true)['schema'] ?? 0) >= 2) return;
+  $v = (int)(settings(true)['schema'] ?? 0);
+  if ($v < 2) upgrade_2();
+  if ($v < 3) {
+    try { q('SELECT link FROM banners LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE banners ADD COLUMN link VARCHAR(20) NOT NULL DEFAULT ''"); }
+    q("INSERT INTO settings (k,v) VALUES ('schema','3') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  settings(true);
+  try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}
+}
+// সেলারের খাতা, কুপনের ক্রমিক ও ধারকের তথ্য
+function upgrade_2(): void {
   $has = function (string $col): bool { try { q("SELECT $col FROM coupons LIMIT 1")->fetchAll(); return true; } catch (PDOException $e) { return false; } };
   foreach (["serial INT NOT NULL DEFAULT 0", "holder_name VARCHAR(80) NOT NULL DEFAULT ''", "holder_phone VARCHAR(11) NOT NULL DEFAULT ''", "seller_id INT NULL"] as $c)
     if (!$has(strtok($c, ' '))) db()->exec("ALTER TABLE coupons ADD COLUMN $c");
@@ -17,6 +28,4 @@ function upgrade_db(): void {
     foreach (rows('SELECT id FROM coupon_batches') as $b) foreach (rows('SELECT id FROM coupons WHERE batch_id=? ORDER BY id', [$b['id']]) as $i => $c) $up->execute([$i + 1, $c['id']]);
     q("INSERT INTO settings (k,v) VALUES ('schema','2') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   });
-  settings(true);
-  try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}
 }
