@@ -30,7 +30,7 @@ if ($id = (int)get('id')) {
   echo '<h2>বিজয়ী</h2>', $l ? '' : none('এই ড্রতে কারও নম্বর মেলেনি। সবচেয়ে বেশি মিল ছিল ' . bn($d['best']) . 'টি।');
   foreach ($l as $w) {
     echo '<div class="card"><p>', tag($w['title'], 'delivered'), ' ', bn($w['matches']), 'টি মিল</p><p class="no">'; for ($i = 0; $i < 10; $i++) echo $w['card_no'][$i] === $d['winning_no'][$i] ? '<b class="hit">' . $w['card_no'][$i] . '</b>' : '<span>' . $w['card_no'][$i] . '</span>';
-    echo '</p><p>', h($w['name']), ', <a href="tel:', h($w['phone']), '">', h($w['phone']), '</a>', $w['prize'] !== '' ? '<br>' . h($w['prize']) : '', '</p>', btn('given', ['id' => $w['id'], 'draw' => $id], $w['delivered'] ? 'পুরস্কার দেওয়া হয়েছে ✓' : 'পুরস্কার দেওয়া হয়েছে লিখুন', $w['delivered'] ? 'ghost' : ''), '</div>';
+    echo '</p><p>', h($w['name']), ', <a class="ph" href="tel:', h($w['phone']), '">', h($w['phone']), '</a>', $w['prize'] !== '' ? '<br>' . h($w['prize']) : '', '</p>', btn('given', ['id' => $w['id'], 'draw' => $id], $w['delivered'] ? 'পুরস্কার দেওয়া হয়েছে ✓' : 'পুরস্কার দেওয়া হয়েছে লিখুন', $w['delivered'] ? 'ghost' : ''), '</div>';
   }
   echo '<h2>এই ড্রয়ের নিয়ম</h2><div class="card"><table><tr><th>মিল</th><th>পুরস্কার</th><th>শতাংশ</th></tr>'; foreach ($rules as $r) echo '<tr><td>', bn($r['matches']), '</td><td>', h($r['title']), '</td><td>', bn((float)$r['chance']), '%</td></tr>'; echo '</table></div><a href="?p=draws">সব ড্র</a>';
   return;

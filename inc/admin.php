@@ -101,6 +101,11 @@ function between(string $col, string $from, string $to): array {
   $w = ''; $a = []; $ok = fn($d) => preg_match('/^\d{4}-\d\d-\d\d$/D', $d);
   if ($ok($from)) { $w .= " AND $col>=?"; $a[] = "$from 00:00:00"; } if ($ok($to)) { $w .= " AND $col<=?"; $a[] = "$to 23:59:59"; } return [$w, $a];
 }
+// দ্রুত সময় বাছাই: [নাম, থেকে, পর্যন্ত]
+function periods(): array {
+  $d = fn($s) => date('Y-m-d', strtotime($s)); $t = date('Y-m-d');
+  return ['today' => ['আজ', $t, $t], 'yday' => ['গতকাল', $d('-1 day'), $d('-1 day')], 'week' => ['৭ দিন', $d('-6 days'), $t], 'days30' => ['৩০ দিন', $d('-29 days'), $t], 'month' => ['এই মাস', date('Y-m-01'), $t], 'lmonth' => ['গত মাস', $d('first day of last month'), $d('last day of last month')], 'all' => ['সব সময়', '', '']];
+}
 function logo_html(): string { return setting('logo') !== '' ? '<img class="logo" src="../media.php?f=' . h(setting('logo')) . '" alt="">' : ''; }
 function page_top(string $title, string $on = ''): string {
   $s = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . h($title) . '</title><meta name="theme-color" content="#0274B3">' . (setting('logo') !== '' ? '<link rel="icon" href="../media.php?f=' . h(setting('logo')) . '">' : '') . '<link rel="stylesheet" href="../assets/admin.css"><script src="../assets/admin.js" defer></script></head><body' . ($on !== '' && ($_COOKIE['navoff'] ?? '') === '1' ? ' class="navoff"' : '') . '>';

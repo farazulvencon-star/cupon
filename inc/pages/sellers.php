@@ -31,7 +31,7 @@ if ($S) {
   $title = $S['shop'];
   $t = row("SELECT COALESCE(SUM(CASE WHEN kind='give' THEN amount END),0) g,COALESCE(SUM(CASE WHEN kind='return' THEN amount END),0) r,COALESCE(SUM(CASE WHEN kind='pay' THEN amount END),0) p FROM seller_entries WHERE seller_id=?", [$sid]);
   $c = row("SELECT COUNT(*) n,COALESCE(SUM(status='unused'),0) u,COALESCE(SUM(card_no IS NOT NULL),0) a FROM coupons WHERE seller_id=?", [$sid]); $due = $t['g'] - $t['r'] - $t['p'];
-  echo '<p>', $stag($S['status']), '</p><p style="margin:8px 0 16px">', h($S['owner']), ', <a href="tel:', h($S['phone']), '">', h($S['phone']), '</a><br>', h($S['addr']), '</p>';
+  echo '<p>', $stag($S['status']), '</p><p style="margin:8px 0 16px">', h($S['owner']), ', <a class="ph" href="tel:', h($S['phone']), '">', h($S['phone']), '</a><br>', h($S['addr']), '</p>';
   echo '<div class="stats"><div><span>মাল নিয়েছে</span><b>', tk($t['g'] - $t['r']), '</b></div><div><span>টাকা দিয়েছে</span><b>', tk($t['p']), '</b></div><div class="due"><span>', $due < 0 ? 'বেশি দিয়েছে' : 'বাকি আছে', '</span><b>', tk(abs($due)), '</b></div><div><span>কার্ড নিয়েছে</span><b>', bn($c['n']), '</b></div><div><span>অ্যাক্টিভ হয়েছে</span><b>', bn($c['a']), '</b></div><div><span>কার্ড এখনো বাকি</span><b>', bn($c['u']), '</b></div></div><p class="quick"><a href="?p=cards&sl=', $sid, '">এই সেলারের সব কার্ডের তালিকা</a></p>';
 
   if ($S['status'] === 'approved' || $t['g'] > 0) {
