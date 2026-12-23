@@ -187,9 +187,9 @@ var V = {
   coupon: function () {
     var l = myCards(), ok = l.filter(live).length, w = winners().reduce(function (n, d) { return n + d.winners.length; }, 0);
     var o = function (v, ic, t, p, c) { return '<button class="opt' + (c || '') + '" data-go="' + v + '"><i>' + I[ic] + '</i><span><b>' + t + '</b><span>' + p + '</span></span></button>'; };
-    return head('কুপন') + '<main>' + o('add', 'plus', 'নতুন কুপন যুক্ত', 'কুপনের ১২ সংখ্যা দিয়ে কার্ড নম্বর নিন', ' first')
+    return head('কুপন') + '<main class="mid"><div>' + o('add', 'plus', 'নতুন কুপন যুক্ত', 'কুপনের ১২ সংখ্যা দিয়ে কার্ড নম্বর নিন', ' first')
       + o('mycards', 'card', 'আমার কুপন লিস্ট', l.length ? bn(l.length) + 'টি কার্ড আছে' + (ok < l.length ? ', চালু ' + bn(ok) + 'টি' : '') : 'আপনার সব কার্ড নম্বর এখানে')
-      + (on('draw') ? o('winners', 'cup', 'উইনার লিস্ট', w ? 'এ পর্যন্ত ' + bn(w) + ' জন জিতেছেন' : 'ড্রতে কারা জিতলেন দেখুন') : '') + '</main>' + nav('coupon');
+      + (on('draw') ? o('winners', 'cup', 'উইনার লিস্ট', w ? 'এ পর্যন্ত ' + bn(w) + ' জন জিতেছেন' : 'ড্রতে কারা জিতলেন দেখুন') : '') + '</div></main>' + nav('coupon');
   },
   add: function () {
     var u = D.me.user || Store.get('holder', {});
