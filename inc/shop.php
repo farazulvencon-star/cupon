@@ -127,14 +127,15 @@ function make_coupons(string $name, int $qty): int {
 // একটি কার্ড অ্যাক্টিভ হওয়ার দিন থেকে সর্বোচ্চ এত দিন চলতে পারে
 const MAX_DAYS = 365;
 function last_day(string $activated): string { return date('Y-m-d H:i:s', strtotime($activated . ' +' . MAX_DAYS . ' days')); }
-// নতুন কুপন অ্যাক্টিভ করলে একই মোবাইলের যে কার্ডগুলোর মেয়াদ এখনো আছে সেগুলো $days দিন বাড়ে।
+// নতুন কুপন অ্যাক্টিভ করলে একই মোবাইলের যে কার্ডগুলোর মেয়াদ এখনো আছে সেগুলোর মেয়াদ নতুন কুপনের সমান ($exp) হয়।
+// কোনো কার্ডের মেয়াদ আগে থেকেই তার বেশি থাকলে কমে না।
 // মেয়াদ শেষ বা বন্ধ কার্ড কখনো বাড়ে না। প্রতিটি সারি তালা দিয়ে পড়া হয়, তাই একসঙ্গে দুইবার হলেও হিসাব ঠিক থাকে।
-function renew_cards(string $ph, int $except, string $at, int $days): array {
+function renew_cards(string $ph, int $except, string $at, string $exp): array {
   $done = [];
   foreach (rows("SELECT id FROM coupons WHERE holder_phone=? AND id<>? AND status='active' AND expires_at>? ORDER BY id", [$ph, $except, $at]) as $x) {
     $c = row('SELECT id,card_no,status,activated_at,expires_at FROM coupons WHERE id=? FOR UPDATE', [$x['id']]);
     if ($c['status'] !== 'active' || $c['expires_at'] <= $at) continue;
-    $to = min(date('Y-m-d H:i:s', strtotime("{$c['expires_at']} +$days days")), last_day($c['activated_at'])); if ($to <= $c['expires_at']) continue;
+    $to = min($exp, last_day($c['activated_at'])); if ($to <= $c['expires_at']) continue;
     q('UPDATE coupons SET expires_at=?,renewed=renewed+1 WHERE id=?', [$to, $c['id']]); $done[] = ['card_no' => $c['card_no'], 'expires_at' => $to];
   }
   return $done;
@@ -170,7 +171,7 @@ function activate_coupon(?array $user, array $in): array {
         break;
       } catch (PDOException $e) { if (!dup($e) || $i > 20) throw $e; }
     }
-    return [$no, $at, $exp, renew_cards($ph, (int)$c['id'], $at, $days)];
+    return [$no, $at, $exp, renew_cards($ph, (int)$c['id'], $at, $exp)];
   });
   if ($uid) notify($uid, 'কুপন অ্যাক্টিভ হয়েছে', 'আপনার কার্ড নম্বর ' . $no . ($more ? '। আগের ' . bn(count($more)) . 'টি চালু কার্ডের মেয়াদও বেড়েছে।' : ''), 'coupon');
   return ['code' => $code, 'card_no' => $no, 'activated_at' => $at, 'expires_at' => $exp, 'renewed' => $more];

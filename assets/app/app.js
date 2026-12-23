@@ -60,7 +60,7 @@ function draws() { return D.boot.draws || []; }
 function myWins() { var m = {}; myCards().forEach(function (c) { m[c.card_no] = 1; }); return draws().filter(function (d) { return d.winners.some(function (w) { return m[w.card_no]; }); }); }
 function live(c) { return c.live !== undefined ? c.live : c.status !== 'blocked' && new Date(c.expires_at.replace(' ', 'T') + '+06:00') > new Date(); }
 function left(c) { var h = (new Date(c.expires_at.replace(' ', 'T') + '+06:00') - new Date()) / 36e5; return h >= 48 ? 'আর ' + bn(Math.floor(h / 24)) + ' দিন' : h >= 1 ? 'আর ' + bn(Math.floor(h)) + ' ঘণ্টা' : 'আর ১ ঘণ্টারও কম'; }
-function renewTip() { return on('coupon') && myCards().some(live) ? '<p class="demo" style="margin-top:0"><b>মেয়াদ বাড়াতে চান?</b> মেয়াদ শেষ হওয়ার আগে একই মোবাইল নম্বরে নতুন কুপন যুক্ত করুন। আপনার সব চালু কার্ডের মেয়াদ আরও ' + bn(set('coupon_days')) + ' দিন বাড়বে, একটি কার্ড সর্বোচ্চ ৩৬৫ দিন চলবে।</p>' : ''; }
+function renewTip() { return on('coupon') && myCards().some(live) ? '<p class="demo" style="margin-top:0"><b>মেয়াদ বাড়াতে চান?</b> মেয়াদ শেষ হওয়ার আগে একই মোবাইল নম্বরে নতুন কুপন যুক্ত করুন। আপনার সব চালু কার্ডও সেদিন থেকে নতুন করে ' + bn(set('coupon_days')) + ' দিন চলবে। একটি কার্ড সর্বোচ্চ ৩৬৫ দিন চলে।</p>' : ''; }
 function count() { return items().reduce(function (s, x) { return s + x.q; }, 0); }
 function sum() { return items().reduce(function (s, x) { return s + x.q * x.p.price; }, 0); }
 function fee() { return +set('delivery_fee') || 0; }
