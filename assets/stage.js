@@ -34,8 +34,8 @@ function sprite(d) {
 }
 function size() {
   dpr = Math.min(devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr;
-  var b = $('#machine').getBoundingClientRect(), port = W < H, old = M.r, h = port ? b.height - 90 : b.height;
-  M.r = Math.max(50, Math.min(h * .405, W * (port ? .36 : .19))); M.x = b.left + b.width / 2; M.y = b.top + Math.max(M.r + 6, (h - M.r * 2.4) / 2 + M.r);
+  var b = $('#machine').getBoundingClientRect(), port = W < H, old = M.r, h = b.height;
+  M.r = Math.max(50, Math.min(h * .405, W * (port ? .4 : .19))); M.x = b.left + b.width / 2; M.y = b.top + Math.max(M.r + 6, (h - M.r * 2.4) / 2 + M.r);
   sprR = M.r * .118; for (var i = 0; i < 10; i++) spr[i] = sprite(i);
   balls.forEach(function (p) { p.x *= M.r / old; p.y *= M.r / old; });
 }
@@ -148,7 +148,7 @@ var qt; function wake() { B.remove('quiet'); clearTimeout(qt); qt = setTimeout(f
 addEventListener('mousemove', wake); addEventListener('touchstart', wake); addEventListener('resize', size);
 
 function idle() {
-  say(C.demo ? 'শব্দ ও পর্দা ঠিক আছে কি না দেখে নিন' : result ? 'এই ড্র হয়ে গেছে' : C.pool ? bn(C.pool) + 'টি কার্ড ড্রতে আছে' : 'ড্র করার মতো কোনো চালু কার্ড নেই');
+  say(C.demo ? 'শব্দ ও পর্দা ঠিক আছে কি না দেখে নিন' : result ? 'এই ড্র হয়ে গেছে' : C.pool ? '' : 'ড্র করার মতো কোনো চালু কার্ড নেই');
   $('#go').disabled = !C.demo && !result && !C.pool;
 }
 

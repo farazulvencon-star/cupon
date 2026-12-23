@@ -23,10 +23,6 @@ h1{font-size:calc(var(--u)*3.6 + 12px);line-height:1.2;font-weight:800;text-shad
 .demo{background:#fff;color:#8F1C15;font-weight:700;font-size:calc(var(--u)*1.1 + 9px);padding:3px 18px;border-radius:30px;margin-top:6px;z-index:6}
 #mid{position:relative;flex:1;width:100%;min-height:0;margin:8px 0}
 #machine{position:absolute;inset:0}
-#prizes{list-style:none;position:absolute;left:3vw;top:50%;transform:translateY(-50%);width:27vw;max-width:430px;text-align:left;transition:opacity .5s}
-#prizes li{display:flex;align-items:center;gap:14px;padding:calc(var(--u)*.7) 0;font-size:calc(var(--u)*1.5 + 6px);font-weight:650;line-height:1.25}
-#prizes b{flex:none;width:2.1em;height:2.1em;line-height:2.2em;text-align:center;border-radius:50%;background:var(--gold);color:var(--night);font-size:1.25em;font-weight:800}
-#prizes small{display:block;color:#FFE28E;font-size:.86em;font-weight:500}
 #count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:5;font-weight:800;font-size:calc(var(--u)*26);line-height:1;color:var(--gold);text-shadow:0 .04em 0 #A85B00,0 0 .3em rgba(4,38,60,.8)}
 #count.go{animation:pop .9s ease-out both}
 @keyframes pop{0%{transform:scale(2.3);opacity:0}28%{transform:scale(1);opacity:1}75%{opacity:1}100%{transform:scale(.7);opacity:0}}
@@ -50,7 +46,7 @@ nav button:disabled{opacity:.5}
 body.quiet .tools{opacity:0}body.quiet{cursor:none}.tools:focus-within{opacity:1!important}
 /* বিজয়ী */
 #win{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:4}
-body.done #win{display:flex}body.done #prizes{opacity:0}
+body.done #win{display:flex}
 #win h2{font-size:calc(var(--u)*4.4 + 10px);font-weight:800;color:var(--gold);line-height:1.15;text-shadow:0 3px 0 rgba(3,32,52,.6);animation:drop .6s ease-out both}
 #win h2+p{font-size:calc(var(--u)*2.2 + 8px);font-weight:650;margin-bottom:calc(var(--u)*1.2 + 4px);animation:drop .6s .1s ease-out both}
 @keyframes drop{0%{transform:translateY(-40px) scale(.8);opacity:0}65%{transform:translateY(6px) scale(1.04);opacity:1}100%{transform:none}}
@@ -64,14 +60,14 @@ body.done #win{display:flex}body.done #prizes{opacity:0}
 .tk em i{font-style:normal;width:1.25em;line-height:1.5em;border-radius:.25em;color:#8A9BA6}.tk em i.hit{background:var(--gold);color:var(--night)}
 .more{align-self:center;font-size:calc(var(--u)*1.8 + 8px);font-weight:700}
 #win.over h2{font-size:calc(var(--u)*3.4 + 9px)}
-@media(max-aspect-ratio:1/1){:root{--u:min(1.28vw,1vh)}#prizes{left:0;right:0;top:auto;bottom:0;transform:none;width:auto;max-width:none;display:flex;justify-content:center;gap:10px}#prizes li{flex-direction:column;gap:2px;text-align:center;font-size:13px;flex:1;max-width:130px}.tools{bottom:auto;top:36px;left:8px;right:8px;justify-content:center}.tools button,.tools a{padding:7px 9px;font-size:13px;min-height:36px}main{padding-top:86px}}
+@media(max-aspect-ratio:1/1){:root{--u:min(1.28vw,1vh)}.tools{bottom:auto;top:36px;left:8px;right:8px;justify-content:center}.tools button,.tools a{padding:7px 9px;font-size:13px;min-height:36px}main{padding-top:86px}}
 @media(prefers-reduced-motion:reduce){.rays,.bulbs:before,.bulbs:after{animation:none}.tk,#win h2,#win h2+p,#slots i.on{animation-duration:.01s}}
 /* চওড়া পর্দা: শিরোনাম বাঁয়ে, পুরো উচ্চতা মেশিন ও বিজয়ীর জন্য */
 @media(min-aspect-ratio:1/1){
  main{padding:36px 20px 40px}
  header{position:absolute;left:3vw;top:48px;width:29vw;z-index:5}
  .demo{position:absolute;right:3vw;top:54px;margin:0}
- #mid{margin:0 0 10px}#prizes{top:auto;bottom:0;transform:none}
+ #mid{margin:0 0 10px}
  nav{min-height:0}nav:not(:has(button:not([hidden]))){display:none}
  .people{max-width:88vw}
  body.done header{transform:scale(.72);transform-origin:0 0}

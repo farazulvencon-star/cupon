@@ -41,7 +41,6 @@ try {
   } catch (UserError $e) { $out(['error' => $e->getMessage()], 422); }
 
   $demo = !$d; if ($id && !$d) go('?p=draws');
-  $rules = array_map(fn($r) => ['m' => (int)$r['matches'], 'title' => $r['title'], 'prize' => $r['prize']], $d && $d['rules'] ? json_decode($d['rules'], true) : rows('SELECT * FROM draw_rules ORDER BY matches DESC'));
   $data = ['csrf' => csrf(), 'demo' => $demo, 'pool' => $demo ? 0 : pool_count(), 'result' => $d && $d['status'] === 'done' ? stage_result($id) : null];
   $logo = setting('logo');
 } catch (PDOException $e) { error_log((string)$e); http_response_code(500); exit('ডাটাবেজে সমস্যা হয়েছে।'); }
@@ -65,7 +64,6 @@ try {
   <?php if ($demo): ?><p class="demo">মহড়া চলছে, এটা আসল ড্র নয়</p><?php endif ?>
   <section id="mid">
     <div id="machine"></div>
-    <ul id="prizes"><?php foreach ($rules as $r): ?><li><b><?= bn($r['m']) ?></b><span><?= h($r['title']) ?><?php if ($r['prize'] !== ''): ?><small><?= h($r['prize']) ?></small><?php endif ?></span></li><?php endforeach ?></ul>
     <div id="count" aria-hidden="true"></div>
     <div id="win" aria-live="polite"></div>
   </section>
