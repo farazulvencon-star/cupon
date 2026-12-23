@@ -107,13 +107,22 @@ const DUE_SQL = "COALESCE(SUM(CASE WHEN kind='give' THEN CAST(amount AS SIGNED) 
 /* ---------- কুপন ---------- */
 function random_digits(int $len): string { $s = (string)random_int(1, 9); while (strlen($s) < $len) $s .= random_int(0, 9); return $s; }
 
+// কুপন নম্বর: অক্ষর ও সংখ্যা মেশানো ১২ ঘর। দেখতে একরকম অক্ষর-সংখ্যা (0 O, 1 I L, Z, S, B, U) বাদ, যাতে পড়তে ভুল না হয়।
+const CODE_CHARS = 'ACDEFGHJKMNPQRTVWXY23456789';
+function random_code(): string {
+  do { $s = ''; for ($i = 0; $i < 12; $i++) $s .= CODE_CHARS[random_int(0, strlen(CODE_CHARS) - 1)]; $n = strlen(digits($s)); } while ($n < 3 || $n > 9);
+  return $s;
+}
+// ইউজারের লেখা: ছোট হাতের অক্ষর, বাংলা সংখ্যা, ফাঁক সব চলে। আগের শুধু-সংখ্যার কুপনও চলে।
+function code_text($s): string { return strtr(preg_replace('/[^A-Z0-9]/', '', strtoupper(en($s))), ['O' => '0', 'I' => '1', 'L' => '1']); }
+
 function make_coupons(string $name, int $qty): int {
   if ($qty < 1 || $qty > 5000) throw new UserError('একবারে ১ থেকে ৫০০০টি কুপন বানানো যায়।');
   return tx(function () use ($name, $qty) {
     q('INSERT INTO coupon_batches (name,qty,created_at) VALUES (?,?,?)', [$name, $qty, now()]);
     $b = (int)db()->lastInsertId(); $left = $qty; $sl = 0;
     while ($left > 0) {
-      $codes = []; while (count($codes) < min(500, $left)) $codes['n' . random_digits(12)] = 1;
+      $codes = []; while (count($codes) < min(500, $left)) $codes['n' . random_code()] = 1;
       $codes = array_map(fn($c) => substr($c, 1), array_keys($codes));
       $old = array_column(rows('SELECT code FROM coupons WHERE code IN (' . implode(',', array_fill(0, count($codes), '?')) . ')', $codes), 'code');
       $codes = array_values(array_diff($codes, $old)); if (!$codes) continue;
@@ -150,8 +159,8 @@ function sync_cards(array $in): array {
 // আর card_no বসে গেলে কোথাও সেটা মোছা বা অন্য কাউকে দেওয়ার পথ নেই।
 // একই মোবাইল দিয়ে একই কুপন আবার দিলে আগের কার্ড নম্বরটাই ফেরত আসে।
 function activate_coupon(?array $user, array $in): array {
-  $code = digits($in['code'] ?? '');
-  if (strlen($code) !== 12) throw new UserError('কুপনের ১২টি সংখ্যা পুরো লিখুন।');
+  $code = code_text($in['code'] ?? '');
+  if (strlen($code) !== 12) throw new UserError('কুপন নম্বরের ১২টি ঘর পুরো লিখুন।');
   $name = text($in['name'] ?? '', 80, 'আপনার নাম লিখুন।'); $ph = phone($in['phone'] ?? ''); $uid = $user ? (int)$user['id'] : null;
   $key = 'act:' . ip(); throttle_check($key, 60, 30);
   $bad = function (string $m) use ($key) { throttle_hit($key); throw new UserError($m); };
@@ -180,12 +189,12 @@ function activate_coupon(?array $user, array $in): array {
 // লগইন ছাড়া নিজের কার্ড ফিরে পাওয়া: মোবাইল + সেই মোবাইলের যেকোনো একটি কুপনের শেষ ৪ সংখ্যা।
 // কোনটা ভুল সেটা বলা হয় না, আর ভুল হলে মোবাইল ও আইপি দুই দিক থেকেই চেষ্টা সীমিত।
 function find_cards(array $in): array {
-  $ph = phone($in['phone'] ?? ''); $d = digits($in['last4'] ?? '');
-  if (strlen($d) !== 4 && strlen($d) !== 12) throw new UserError('কুপন নম্বরের শেষ ৪টি সংখ্যা লিখুন।');
+  $ph = phone($in['phone'] ?? ''); $d = code_text($in['last4'] ?? '');
+  if (strlen($d) !== 4 && strlen($d) !== 12) throw new UserError('কুপন নম্বরের শেষ ৪টি লিখুন।');
   $keys = ['find:' . $ph => 6, 'findip:' . ip() => 40]; foreach ($keys as $k => $max) throttle_check($k, $max, 30);
   $l = rows('SELECT code,card_no,status,activated_at,expires_at FROM coupons WHERE holder_phone=? AND card_no IS NOT NULL ORDER BY activated_at DESC,id DESC LIMIT 200', [$ph]);
   $ok = false; foreach ($l as $c) if (str_ends_with($c['code'], $d)) $ok = true;
-  if (!$ok) { foreach ($keys as $k => $max) throttle_hit($k); throw new UserError('মোবাইল নম্বর আর কুপনের সংখ্যা মিলছে না। দুটোই আবার দেখে লিখুন।'); }
+  if (!$ok) { foreach ($keys as $k => $max) throttle_hit($k); throw new UserError('মোবাইল নম্বর আর কুপন নম্বর মিলছে না। দুটোই আবার দেখে লিখুন।'); }
   foreach ($l as &$c) $c['code'] = '…' . substr($c['code'], -4); // পুরো কুপন নম্বর ফেরত যায় না
   return ['cards' => $l];
 }

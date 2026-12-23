@@ -8,6 +8,8 @@ var Store = {
 var EMPTY = { user: null, orders: [], notes: [], coupons: [], sellers: [] };
 var D = { boot: Store.get('boot', null), me: Store.get('me', EMPTY), token: Store.get('token', '') };
 function digits(s) { return String(s).replace(/[০-৯]/g, function (c) { return '০১২৩৪৫৬৭৮৯'.indexOf(c); }).replace(/[^0-9]/g, ''); }
+// কুপন নম্বর: বড় হাতের অক্ষর ও সংখ্যা
+function codeText(s) { return String(s).replace(/[০-৯]/g, function (c) { return '০১২৩৪৫৬৭৮৯'.indexOf(c); }).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'); }
 
 var Api = {
   call: function (a, body) {

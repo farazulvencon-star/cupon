@@ -118,3 +118,4 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .wins{padding:14px 16px 6px}.wins .balls{margin:5px 0 13px}.wins .row{gap:10px}.wins .cno,.wins span{font-variant-numeric:tabular-nums}.old .wins{padding-top:0}.winr.mine{margin:0 0 10px}
 .mid{display:flex;flex-direction:column;padding-bottom:16px}.mid>div{margin:auto 0;width:100%}.mid .opt:last-child{margin-bottom:0}
 .how li b.in{display:inline}.ex p.mute{margin-top:2px;font-weight:400}
+#code,#last4{text-transform:uppercase}#code::placeholder,#last4::placeholder{text-transform:none}

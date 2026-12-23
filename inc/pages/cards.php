@@ -29,7 +29,7 @@ $s = get('s'); $f = trim(get('q')); $bid = (int)get('b'); $sel = get('sl'); $fro
 [$dw, $a] = between('c.activated_at', $from, $to); $w = '1=1' . $dw;
 if ($bid) { $w .= ' AND c.batch_id=?'; $a[] = $bid; }
 if ($sel === 'none') $w .= ' AND c.seller_id IS NULL'; elseif ((int)$sel) { $w .= ' AND c.seller_id=?'; $a[] = (int)$sel; }
-if ($f !== '') { $d = digits($f); $x = $d !== '' ? "%$d%" : '-'; $w .= ' AND (c.holder_name LIKE ? OR c.card_no LIKE ? OR c.code LIKE ? OR c.holder_phone LIKE ?)'; array_push($a, "%$f%", $x, $x, $x); }
+if ($f !== '') { $d = digits($f); $x = $d !== '' ? "%$d%" : '-'; $k = code_text($f); $w .= ' AND (c.holder_name LIKE ? OR c.card_no LIKE ? OR c.code LIKE ? OR c.holder_phone LIKE ?)'; array_push($a, "%$f%", $x, $k !== '' ? "%$k%" : '-', $x); }
 $WON = 'EXISTS (SELECT 1 FROM draw_winners w WHERE w.coupon_id=c.id)';
 $n = row("SELECT COUNT(*) al,COALESCE(SUM(c.status='unused'),0) un,COALESCE(SUM(c.status='active' AND c.expires_at>?),0) li,COALESCE(SUM(c.status='active' AND c.expires_at<=?),0) ol,COALESCE(SUM(c.status='blocked'),0) bl,COALESCE(SUM(c.card_no IS NOT NULL),0) ac,COALESCE(SUM($WON),0) wo FROM coupons c WHERE $w", [$now, $now, ...$a]);
 $keep = array_filter(['p' => 'cards', 'q' => $f, 'b' => $bid, 'sl' => $sel, 'from' => $from, 'to' => $to]);

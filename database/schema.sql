@@ -70,7 +70,7 @@ CREATE TABLE coupon_batches (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, qty INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- code = ছাপানো ১২ সংখ্যার কুপন নম্বর; card_no = অ্যাক্টিভ করলে পাওয়া ১০ সংখ্যার কার্ড নম্বর
+-- code = ছাপানো ১২ ঘরের কুপন নম্বর (অক্ষর ও সংখ্যা); card_no = অ্যাক্টিভ করলে পাওয়া ১০ সংখ্যার কার্ড নম্বর
 CREATE TABLE coupons (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, batch_id INT UNSIGNED NOT NULL,
   code CHAR(12) NOT NULL UNIQUE, status VARCHAR(10) NOT NULL DEFAULT 'unused', user_id INT UNSIGNED NULL,
