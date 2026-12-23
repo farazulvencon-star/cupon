@@ -65,12 +65,12 @@ if ($v === 'winners') {
 if ($v === 'rules') {
 $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC'); $rest = 100 - array_sum(array_column($rules, 'chance'));
 // স্বাভাবিকভাবেই কতজনের সবচেয়ে কম স্তরের মিল হয়ে যাবে তার হিসাব
-$min = min(array_column($rules, 'matches') ?: [10]); $P = array_fill(-1, $min + 1, 0.0); for ($k = $min; $k <= 10; $k++) $P[$k] = $P[$k - 1] + ($k === $min ? 1 : (1 - $P[$k - $min - 1]) * 0.9) * 0.1 ** $min; $pr = $P[10];
-echo '<p class="help"><b>পরপর মিলতে হবে।</b> কার্ড আর ড্র নম্বরের একই জায়গায় একই সংখ্যা, আর সেগুলো একটানা পাশাপাশি। মাঝে একটা না মিললে সেখানেই গোনা শেষ। যেমন ৫ মিল মানে যেকোনো জায়গা থেকে পরপর ৫টি। শতাংশ মানে একটা ড্রতে সবচেয়ে বড় পুরস্কার হিসেবে ওই মিল হওয়ার সম্ভাবনা। এখনকার হিসাবে <b>', bn(round($rest, 3)), '%</b> ড্রতে কেউ জিতবে না।</p>';
+$min = min(array_column($rules, 'matches') ?: [10]); $pr = 0.1 ** ($min - 1) / 9; // প্রথম সংখ্যা ১ থেকে ৯, বাকিগুলো ০ থেকে ৯
+echo '<p class="help"><b>প্রথম সংখ্যা থেকে সিরিয়ালি মিলতে হবে।</b> যেখানে প্রথম অমিল, সেখানেই গোনা শেষ, পরে মিললেও ধরা হয় না। যেমন ড্র নম্বর 12345 হলে 12399 কার্ডের ৩ মিল, আর 92345 কার্ডের ০ মিল। শতাংশ মানে একটা ড্রতে সবচেয়ে বড় পুরস্কার হিসেবে ওই মিল হওয়ার সম্ভাবনা। এখনকার হিসাবে <b>', bn(round($rest, 3)), '%</b> ড্রতে কেউ জিতবে না।</p>';
 if ($n * $pr > 0.5) echo '<p class="flash bad">এখন ', bn($n), 'টি কার্ড আছে, তাই ', bn($min), ' মিল এমনিতেই প্রায় প্রতি ড্রতে কয়েকজনের হয়ে যাবে। শতাংশ ঠিক রাখতে সবচেয়ে কম মিলের নিয়মটা বাড়ান।</p>';
 echo form('rules', [], 'class="card rules"');
 $rules[] = []; $rules[] = [];
-foreach ($rules as $r) echo '<fieldset>', input('m[]', 'পরপর কয়টি মিল', $r['matches'] ?? '', 'inputmode="numeric"'), input('c[]', 'শতাংশ', isset($r['chance']) ? (float)$r['chance'] : '', 'inputmode="decimal"'), input('t[]', 'পুরস্কারের নাম', $r['title'] ?? ''), input('z[]', 'কী দেওয়া হবে', $r['prize'] ?? '', 'placeholder="যেমন: মোটরসাইকেল"'), '</fieldset>';
+foreach ($rules as $r) echo '<fieldset>', input('m[]', 'শুরু থেকে কয়টি মিল', $r['matches'] ?? '', 'inputmode="numeric"'), input('c[]', 'শতাংশ', isset($r['chance']) ? (float)$r['chance'] : '', 'inputmode="decimal"'), input('t[]', 'পুরস্কারের নাম', $r['title'] ?? ''), input('z[]', 'কী দেওয়া হবে', $r['prize'] ?? '', 'placeholder="যেমন: মোটরসাইকেল"'), '</fieldset>';
 echo '<small>কোনো নিয়ম মুছতে তার মিল আর নাম ফাঁকা করে সেভ করুন।</small><button>নিয়ম সেভ করুন</button></form>';
   return;
 }

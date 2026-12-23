@@ -95,7 +95,7 @@ CREATE TABLE seller_items (
   CONSTRAINT fk_si_ent FOREIGN KEY (entry_id) REFERENCES seller_entries(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- matches = পরপর কয়টি সংখ্যা মিললে; chance = একটি ড্রতে এই মিল হওয়ার শতাংশ
+-- matches = শুরু থেকে সিরিয়ালি কয়টি সংখ্যা মিললে; chance = একটি ড্রতে এই মিল হওয়ার শতাংশ
 CREATE TABLE draw_rules (
   matches TINYINT UNSIGNED NOT NULL PRIMARY KEY, title VARCHAR(80) NOT NULL, prize VARCHAR(150) NOT NULL DEFAULT '', chance DECIMAL(6,3) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
