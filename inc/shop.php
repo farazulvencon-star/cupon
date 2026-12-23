@@ -125,6 +125,8 @@ function make_coupons(string $name, int $qty): int {
   });
 }
 // অ্যাকাউন্ট ছাড়াই যে কেউ পারে। নাম ও মোবাইল লাগে বিজয়ীকে খুঁজে পেতে।
+// একটি কুপন সারা জীবনে একজনই নিতে পারে: UPDATE-এর শর্তগুলো একসঙ্গে আসা অনুরোধেও শুধু প্রথমজনকে দেয়,
+// আর card_no বসে গেলে কোথাও সেটা মোছা বা অন্য কাউকে দেওয়ার পথ নেই।
 // একই মোবাইল দিয়ে একই কুপন আবার দিলে আগের কার্ড নম্বরটাই ফেরত আসে।
 function activate_coupon(?array $user, array $in): array {
   $code = digits($in['code'] ?? '');
@@ -142,7 +144,7 @@ function activate_coupon(?array $user, array $in): array {
   for ($i = 0; ; $i++) {
     $no = random_digits(10);
     try {
-      $n = q("UPDATE coupons SET status='active',user_id=?,holder_name=?,holder_phone=?,card_no=?,activated_at=?,expires_at=? WHERE id=? AND status='unused'", [$uid, $name, $ph, $no, now(), $exp, $c['id']])->rowCount();
+      $n = q("UPDATE coupons SET status='active',user_id=?,holder_name=?,holder_phone=?,card_no=?,activated_at=?,expires_at=? WHERE id=? AND status='unused' AND card_no IS NULL AND holder_phone=''", [$uid, $name, $ph, $no, now(), $exp, $c['id']])->rowCount();
       if (!$n) throw new UserError('এই কুপন আগেই অ্যাক্টিভ করা হয়েছে।');
       break;
     } catch (PDOException $e) { if (!dup($e) || $i > 20) throw $e; }
