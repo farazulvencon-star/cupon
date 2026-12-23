@@ -34,8 +34,7 @@ try {
     if (!$d) throw new UserError('ড্র পাওয়া যায়নি।');
     if ($do === 'run') { run_draw($id, (int)$me['id']); logit('ড্র সম্পন্ন: ' . $d['title']); $out(stage_result($id)); }
     if ($do === 'next') { // একই নামে পরের ড্র: "মেগা ড্র" -> "মেগা ড্র (২)"
-      $base = preg_replace('/ \([০-৯]+\)$/u', '', $d['title']); $n = 2; while (val('SELECT id FROM draws WHERE title=?', [$t = mb_substr($base, 0, 110) . ' (' . bn($n) . ')'])) $n++;
-      q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$t, date('Y-m-d')]); $new = (int)db()->lastInsertId(); logit("নতুন ড্র: $t"); $out(['id' => $new, 'title' => $t, 'pool' => pool_count()]);
+      [$new, $t] = next_round(raffle_base($d['title'])); $out(['id' => $new, 'title' => $t, 'pool' => pool_count()]);
     }
     throw new UserError('অজানা অনুরোধ।');
   } catch (UserError $e) { $out(['error' => $e->getMessage()], 422); }

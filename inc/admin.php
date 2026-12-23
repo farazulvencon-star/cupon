@@ -106,6 +106,10 @@ function periods(): array {
   $d = fn($s) => date('Y-m-d', strtotime($s)); $t = date('Y-m-d');
   return ['today' => ['আজ', $t, $t], 'yday' => ['গতকাল', $d('-1 day'), $d('-1 day')], 'week' => ['৭ দিন', $d('-6 days'), $t], 'days30' => ['৩০ দিন', $d('-29 days'), $t], 'month' => ['এই মাস', date('Y-m-01'), $t], 'lmonth' => ['গত মাস', $d('first day of last month'), $d('last day of last month')], 'all' => ['সব সময়', '', '']];
 }
+// অর্ডারের পরের ধাপ
+const NEXT = ['pending' => ['confirmed', 'নিশ্চিত করুন'], 'confirmed' => ['shipped', 'পাঠানো হয়েছে'], 'shipped' => ['delivered', 'ডেলিভারি হয়েছে']];
+// ড্র নম্বর রঙিন বলে
+function balls(string $no): string { $s = '<span class="balls" aria-label="' . h($no) . '">'; foreach (str_split($no) as $c) $s .= '<i class="d' . $c . '">' . $c . '</i>'; return $s . '</span>'; }
 function logo_html(): string { return setting('logo') !== '' ? '<img class="logo" src="../media.php?f=' . h(setting('logo')) . '" alt="">' : ''; }
 function page_top(string $title, string $on = ''): string {
   $s = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . h($title) . '</title><meta name="theme-color" content="#0274B3">' . (setting('logo') !== '' ? '<link rel="icon" href="../media.php?f=' . h(setting('logo')) . '">' : '') . '<link rel="stylesheet" href="../assets/admin.css"><script src="../assets/admin.js" defer></script></head><body' . ($on !== '' && ($_COOKIE['navoff'] ?? '') === '1' ? ' class="navoff"' : '') . '>';

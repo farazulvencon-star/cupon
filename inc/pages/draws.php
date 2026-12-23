@@ -1,4 +1,5 @@
 <?php
+// একই নামের ড্রগুলো মিলে একটি র‍্যাফেল: "Bg", "Bg (২)", "Bg (৩)" মানে Bg র‍্যাফেলের ১, ২ ও ৩ নম্বর ড্র
 if ($do === 'rules') {
   $new = []; $sum = 0;
   foreach ((array)($_POST['m'] ?? []) as $i => $m) {
@@ -12,18 +13,33 @@ if ($do === 'rules') {
   if (!$new) throw new UserError('অন্তত একটি নিয়ম রাখুন।');
   if ($sum > 100.0001) throw new UserError('সব শতাংশের যোগফল ১০০-এর বেশি হয়ে গেছে।');
   tx(function () use ($new) { q('DELETE FROM draw_rules'); foreach ($new as $r) q('INSERT INTO draw_rules (matches,title,prize,chance) VALUES (?,?,?,?)', $r); });
-  krsort($new); logit('ড্রয়ের নিয়ম: ' . implode('; ', array_map(fn($r) => "{$r[0]} মিল {$r[3]}%", $new))); flash('নিয়ম সেভ হয়েছে।'); go('?p=draws');
+  krsort($new); logit('ড্রয়ের নিয়ম: ' . implode('; ', array_map(fn($r) => "{$r[0]} মিল {$r[3]}%", $new))); flash('নিয়ম সেভ হয়েছে।'); go('?p=draws&v=rules');
 }
 if ($do === 'add') {
-  $t = text(post('title'), 120, 'ড্রয়ের নাম লিখুন।'); $dt = post('draw_date'); $x = DateTime::createFromFormat('Y-m-d', $dt); if (!$x || $x->format('Y-m-d') !== $dt) throw new UserError('তারিখ দিন।');
-  q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$t, $dt]); logit("নতুন ড্র: $t"); flash('ড্র তৈরি হয়েছে।'); go('?p=draws');
+  $t = text(post('title'), 100, 'র‍্যাফেলের নাম লিখুন।'); $dt = post('draw_date'); $x = DateTime::createFromFormat('Y-m-d', $dt); if (!$x || $x->format('Y-m-d') !== $dt) throw new UserError('তারিখ দিন।');
+  if (raffle_rows($t)) throw new UserError('এই নামে র‍্যাফেল আগেই আছে। অন্য নাম দিন, বা সেটাতেই আবার ড্র করুন।');
+  q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$t, $dt]); logit("নতুন র‍্যাফেল: $t"); flash('র‍্যাফেল তৈরি হয়েছে। এবার ড্র মঞ্চ খুলুন।'); go('?p=draws');
 }
-if ($do === 'del') { q("DELETE FROM draws WHERE id=? AND status='ready'", [(int)post('id')]); flash('ড্র মুছে গেছে।'); go('?p=draws'); }
-if ($do === 'given') { q('UPDATE draw_winners SET delivered=1-delivered WHERE id=?', [(int)post('id')]); go('?p=draws&id=' . (int)post('draw')); }
+if ($do === 'again') { $r = raffle_rows(post('base')); if (!$r) throw new UserError('র‍্যাফেল পাওয়া যায়নি।'); [$new] = next_round(post('base')); go('stage.php?id=' . $new); }
+if ($do === 'rename') {
+  $b = post('base'); $t = text(post('title'), 100, 'নতুন নাম লিখুন।'); $r = raffle_rows($b); if (!$r) throw new UserError('র‍্যাফেল পাওয়া যায়নি।'); $t = raffle_base($t);
+  if ($t !== $b && raffle_rows($t)) throw new UserError('এই নামে আরেকটি র‍্যাফেল আছে।');
+  tx(function () use ($r, $t) { foreach ($r as $x) { $no = raffle_no($x['title']); q('UPDATE draws SET title=? WHERE id=?', [$t . ($no > 1 ? ' (' . bn($no) . ')' : ''), $x['id']]); } });
+  logit("র‍্যাফেলের নাম বদল: $b থেকে $t"); flash('নাম বদলেছে। অ্যাপেও নতুন নাম দেখাবে।'); go('?p=draws');
+}
+if ($do === 'del' || $do === 'delall') { // বিজয়ী থাকলে মোছা যায় না, পুরস্কারের প্রমাণ থেকে যায়
+  $r = $do === 'delall' ? raffle_rows(post('base')) : rows('SELECT * FROM draws WHERE id=?', [(int)post('id')]); if (!$r) throw new UserError('ড্র পাওয়া যায়নি।'); $ids = array_column($r, 'id'); $in = implode(',', array_fill(0, count($ids), '?'));
+  tx(function () use ($ids, $in) { if (val("SELECT COUNT(*) FROM draw_winners WHERE draw_id IN ($in)", $ids)) throw new UserError('এতে বিজয়ী আছে, তাই মোছা যায় না।'); q("DELETE FROM draws WHERE id IN ($in)", $ids); });
+  logit('ড্র মুছেছে: ' . implode(', ', array_column($r, 'title'))); flash(count($ids) > 1 ? 'র‍্যাফেলটি মুছে গেছে।' : 'ড্র মুছে গেছে।'); go('?p=draws');
+}
+if ($do === 'given') { q('UPDATE draw_winners SET delivered=1-delivered WHERE id=?', [(int)post('id')]); go(post('back') === 'winners' ? '?p=draws&v=winners' : '?p=draws&id=' . (int)post('draw')); }
+
 
 if ($id = (int)get('id')) {
   $d = row('SELECT * FROM draws WHERE id=?', [$id]); if (!$d || $d['status'] !== 'done') go('?p=draws');
-  $title = $d['title']; $rules = json_decode($d['rules'], true); $l = rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id', [$id]);
+  $title = raffle_base($d['title']) . ', ড্র ' . bn(raffle_no($d['title']));
+  echo '<p class="crumb"><a href="?p=draws">সব র‍্যাফেল</a></p>';
+  $rules = json_decode($d['rules'], true); $l = rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id', [$id]);
   $top = rule_for($rules, (int)$d['best']);
   echo '<div class="card win"><span>ড্র নম্বর</span><strong>', h($d['winning_no']), '</strong><small>', bn($d['eligible']), 'টি কার্ডের মধ্যে, ', when($d['run_at']), '</small></div>';
   if ($top !== (int)$d['target']) echo '<p class="flash bad">কার্ড বেশি হওয়ায় কম মিলের পুরস্কার এড়ানো যায়নি, তাই এবার শতাংশ হুবহু মানা যায়নি। পরের ড্রয়ের আগে সবচেয়ে কম মিলের নিয়মটা বাড়ান।</p>';
@@ -32,22 +48,45 @@ if ($id = (int)get('id')) {
     echo '<div class="card"><p>', tag($w['title'], 'delivered'), ' ', bn($w['matches']), 'টি মিল</p><p class="no">'; for ($i = 0; $i < 10; $i++) echo $w['card_no'][$i] === $d['winning_no'][$i] ? '<b class="hit">' . $w['card_no'][$i] . '</b>' : '<span>' . $w['card_no'][$i] . '</span>';
     echo '</p><p>', h($w['name']), ', <a class="ph" href="tel:', h($w['phone']), '">', h($w['phone']), '</a>', $w['prize'] !== '' ? '<br>' . h($w['prize']) : '', '</p>', btn('given', ['id' => $w['id'], 'draw' => $id], $w['delivered'] ? 'পুরস্কার দেওয়া হয়েছে ✓' : 'পুরস্কার দেওয়া হয়েছে লিখুন', $w['delivered'] ? 'ghost' : ''), '</div>';
   }
-  echo '<h2>এই ড্রয়ের নিয়ম</h2><div class="card"><table><tr><th>মিল</th><th>পুরস্কার</th><th>শতাংশ</th></tr>'; foreach ($rules as $r) echo '<tr><td>', bn($r['matches']), '</td><td>', h($r['title']), '</td><td>', bn((float)$r['chance']), '%</td></tr>'; echo '</table></div><a href="?p=draws">সব ড্র</a>';
+  echo '<h2>এই ড্রয়ের নিয়ম</h2><div class="card"><table><tr><th>মিল</th><th>পুরস্কার</th><th>শতাংশ</th></tr>'; foreach ($rules as $r) echo '<tr><td>', bn($r['matches']), '</td><td>', h($r['title']), '</td><td>', bn((float)$r['chance']), '%</td></tr>'; echo '</table></div>';
   return;
 }
-$n = pool_count();
-echo '<p class="help">এখন ড্রতে থাকবে <b>', bn($n), 'টি</b> চালু কার্ড। <a href="?p=cards&s=live">দেখুন</a></p><p class="help">ড্র হয় আলাদা মঞ্চ পাতায়, টিভি বা প্রজেক্টরে দেখানোর জন্য। আগে <a target="_blank" href="stage.php">মহড়া দিয়ে নিন</a>, তাতে কিছু সেভ হয় না।</p>', form('add', [], 'class="card"'), '<h3>নতুন ড্র</h3>', input('title', 'ড্রয়ের নাম', $old['title'] ?? '', 'required placeholder="যেমন: জানুয়ারি মেগা ড্র"'), input('draw_date', 'তারিখ', $old['draw_date'] ?? date('Y-m-d'), 'type="date" required', 'অ্যাপে এই তারিখ দেখাবে'), '<button>ড্র তৈরি করুন</button></form>';
-foreach (rows("SELECT d.*,(SELECT COUNT(*) FROM draw_winners w WHERE w.draw_id=d.id) w FROM draws d ORDER BY status='ready' DESC,id DESC LIMIT 60") as $d) {
-  echo '<div class="card"><h3>', h($d['title']), '</h3><p>', when($d['draw_date'], false);
-  if ($d['status'] === 'ready') echo '</p><div class="acts">', '<a class="b" target="_blank" href="stage.php?id=', $d['id'], '">ড্র মঞ্চ খুলুন</a>', btn('del', ['id' => $d['id']], 'মুছুন', 'danger', 'ড্রটি মুছবেন?'), '</div></div>';
-  else echo ', ড্র নম্বর <b class="no">', h($d['winning_no']), '</b>, বিজয়ী ', bn($d['w']), ' জন</p><div class="acts"><a class="ghost" href="?p=draws&id=', $d['id'], '">ফল দেখুন</a><a class="ghost" target="_blank" href="stage.php?id=', $d['id'], '">মঞ্চে আবার দেখান</a></div></div>';
+
+$v = get('v'); if (!in_array($v, ['winners', 'rules'], true)) $v = ''; $n = pool_count();
+$all = rows('SELECT * FROM draws ORDER BY id'); $win = []; foreach (rows('SELECT draw_id,title,name,card_no,delivered FROM draw_winners ORDER BY matches DESC,id') as $x) $win[$x['draw_id']][] = $x; $wc = array_sum(array_map('count', $win));
+$G = []; foreach ($all as $d) $G[raffle_base($d['title'])][] = $d; uasort($G, fn($x, $y) => end($y)['id'] <=> end($x)['id']); $doneN = count(array_filter($all, fn($d) => $d['status'] === 'done'));
+echo tabs(['' => ['র‍্যাফেল ও ফল', count($G)], 'winners' => ['সব বিজয়ী', $wc], 'rules' => ['ড্রয়ের নিয়ম']], $v, 'v', ['p' => 'draws']);
+
+if ($v === 'winners') {
+  echo table(['বিজয়ী', 'পুরস্কার', 'কার্ড নম্বর', 'কোন ড্র', 'পুরস্কার দেওয়া', ''], array_map(fn($w) => ['<b class="main">' . h($w['name']) . '</b>' . phone_link($w['phone']), '<b>' . h($w['title']) . '</b><small>' . h($w['prize']) . ' ' . bn($w['matches']) . 'টি মিল</small>', '<span class="cn">' . h($w['card_no']) . '</span>', h(raffle_base($w['dt'])) . ', ড্র ' . bn(raffle_no($w['dt'])) . '<small>' . when($w['run_at'], false) . '</small>', $w['delivered'] ? tag('দেওয়া হয়েছে', 'delivered') : tag('বাকি', 'pending'),
+    '<div class="ra">' . btn('given', ['id' => $w['id'], 'draw' => $w['draw_id'], 'back' => 'winners'], $w['delivered'] ? 'বাকি লিখুন' : 'দেওয়া হয়েছে লিখুন', $w['delivered'] ? 'ghost sm' : 'sm') . '</div>'], rows('SELECT w.*,d.title dt,d.run_at FROM draw_winners w JOIN draws d ON d.id=w.draw_id ORDER BY w.delivered,w.id DESC LIMIT 500')), 'এখনো কেউ জেতেনি।');
+  return;
 }
+if ($v === 'rules') {
 $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC'); $rest = 100 - array_sum(array_column($rules, 'chance'));
 // স্বাভাবিকভাবেই কতজনের সবচেয়ে কম স্তরের মিল হয়ে যাবে তার হিসাব
 $min = min(array_column($rules, 'matches') ?: [10]); $pr = 0; for ($k = $min; $k <= 10; $k++) { $comb = 1; for ($i = 0; $i < $k; $i++) $comb = $comb * (10 - $i) / ($i + 1); $pr += $comb * 0.1 ** $k * 0.9 ** (10 - $k); }
-echo '<h2 id="rules">ড্রয়ের নিয়ম</h2><p class="help">মিল মানে কার্ড আর ড্র নম্বরের একই ঘরে একই সংখ্যা। শতাংশ মানে একটা ড্রতে সবচেয়ে বড় পুরস্কার হিসেবে ওই মিল হওয়ার সম্ভাবনা। এখনকার হিসাবে <b>', bn(round($rest, 3)), '%</b> ড্রতে কেউ জিতবে না।</p>';
+echo '<p class="help">মিল মানে কার্ড আর ড্র নম্বরের একই ঘরে একই সংখ্যা। শতাংশ মানে একটা ড্রতে সবচেয়ে বড় পুরস্কার হিসেবে ওই মিল হওয়ার সম্ভাবনা। এখনকার হিসাবে <b>', bn(round($rest, 3)), '%</b> ড্রতে কেউ জিতবে না।</p>';
 if ($n * $pr > 0.5) echo '<p class="flash bad">এখন ', bn($n), 'টি কার্ড আছে, তাই ', bn($min), ' মিল এমনিতেই প্রায় প্রতি ড্রতে কয়েকজনের হয়ে যাবে। শতাংশ ঠিক রাখতে সবচেয়ে কম মিলের নিয়মটা বাড়ান।</p>';
 echo form('rules', [], 'class="card rules"');
 $rules[] = []; $rules[] = [];
 foreach ($rules as $r) echo '<fieldset>', input('m[]', 'কয়টি মিল', $r['matches'] ?? '', 'inputmode="numeric"'), input('c[]', 'শতাংশ', isset($r['chance']) ? (float)$r['chance'] : '', 'inputmode="decimal"'), input('t[]', 'পুরস্কারের নাম', $r['title'] ?? ''), input('z[]', 'কী দেওয়া হবে', $r['prize'] ?? '', 'placeholder="যেমন: মোটরসাইকেল"'), '</fieldset>';
 echo '<small>কোনো নিয়ম মুছতে তার মিল আর নাম ফাঁকা করে সেভ করুন।</small><button>নিয়ম সেভ করুন</button></form>';
+  return;
+}
+echo '<div class="stats"><div><span>মোট র‍্যাফেল</span><b>', bn(count($G)), '</b></div><div><span>মোট ড্র হয়েছে</span><b>', bn($doneN), '</b></div><a href="?p=draws&v=winners"><span>মোট বিজয়ী</span><b>', bn($wc), '</b></a><a class="pool" href="?p=cards&s=live"><span>পরের ড্রতে কার্ড থাকবে</span><b>', bn($n), '</b></a></div>';
+echo '<details class="card"', !$G || $old && ($old['do'] ?? '') === 'add' ? ' open' : '', '><summary>নতুন র‍্যাফেল তৈরি করুন</summary>', form('add'), '<div class="two">', input('title', 'র‍্যাফেলের নাম', $old['title'] ?? '', 'required placeholder="যেমন: জানুয়ারি মেগা র‍্যাফেল"', 'কাস্টমার অ্যাপে এই নাম দেখবে'), input('draw_date', 'তারিখ', $old['draw_date'] ?? date('Y-m-d'), 'type="date" required'), '</div><button>তৈরি করুন</button></form></details><p class="quick"><a target="_blank" href="stage.php">মহড়া দিয়ে নিন</a></p>';
+$first = true;
+foreach ($G as $base => $R) {
+  $base = (string)$base; $done = array_values(array_filter($R, fn($d) => $d['status'] === 'done')); $ready = array_values(array_filter($R, fn($d) => $d['status'] === 'ready')); $w = 0; foreach ($R as $d) $w += count($win[$d['id']] ?? []);
+  echo '<details class="card raf"', $first || $ready ? ' open' : '', '><summary><div><b>', h($base), '</b><small>', $done ? 'সর্বশেষ ড্র ' . when(end($done)['run_at']) : 'তারিখ ' . when($R[0]['draw_date'], false), '</small></div><span class="cnt"><b>', bn(count($done)), '</b>বার ড্র</span><span class="cnt', $w ? ' won' : '', '"><b>', bn($w), '</b>জন বিজয়ী</span></summary>'; $first = false;
+  foreach ($ready as $d) echo '<div class="next"><div><b>ড্র ', bn(raffle_no($d['title'])), ' এখনো হয়নি</b><small>', when($d['draw_date'], false), ', এখন ', bn($n), 'টি কার্ড আছে</small></div><a class="b" target="_blank" href="stage.php?id=', $d['id'], '">ড্র মঞ্চ খুলুন</a>', btn('del', ['id' => $d['id']], 'মুছুন', 'danger', 'এই ড্রটি মুছবেন?'), '</div>';
+  foreach (array_reverse($done) as $d) {
+    $l = $win[$d['id']] ?? []; echo '<div class="rnd"><div class="rn"><b>ড্র ', bn(raffle_no($d['title'])), '</b><small>', when($d['run_at']), '</small></div><div class="rb">', balls($d['winning_no']), '<small>', bn($d['eligible']), 'টি কার্ডের মধ্যে</small></div><div class="rw">';
+    if (!$l) echo '<b class="nowin">কেউ জেতেনি</b><small>সবচেয়ে বেশি মিলেছে ', bn($d['best']), 'টি সংখ্যা</small>';
+    else { $by = []; foreach ($l as $x) $by[$x['title']][] = $x['name']; foreach ($by as $t => $ns) echo '<p>', tag((string)$t, 'delivered'), ' <b>', h(implode(', ', array_slice($ns, 0, 3))), '</b>', count($ns) > 3 ? ' ও আরও ' . bn(count($ns) - 3) . ' জন' : '', '</p>'; }
+    echo '</div><div class="ra"><a class="ghost sm" href="?p=draws&id=', $d['id'], '">বিস্তারিত</a><a class="ghost sm" target="_blank" href="stage.php?id=', $d['id'], '">আবার দেখান</a>', $l ? '' : btn('del', ['id' => $d['id']], 'মুছুন', 'danger sm', 'ড্র ' . bn(raffle_no($d['title'])) . '-এর ফল মুছবেন? অ্যাপ থেকেও চলে যাবে, আর ফেরানো যাবে না।'), '</div></div>';
+  }
+  echo '<div class="rafoot">', !$ready ? form('again', ['base' => $base], 'class="inline" target="_blank"') . '<button>এই র‍্যাফেলে আরেকবার ড্র করুন</button></form>' : '', '<details class="more"><summary>নাম বদলান বা মুছুন</summary>', form('rename', ['base' => $base], 'class="find"'), input('title', 'নতুন নাম', $base, 'required'), '<button>নাম বদলান</button></form>', $w ? '<p><small>এই র‍্যাফেলে বিজয়ী আছে, তাই মোছা যায় না।</small></p>' : btn('delall', ['base' => $base], 'পুরো র‍্যাফেল মুছুন', 'danger', '"' . $base . '" র‍্যাফেল ও এর সব ড্রয়ের ফল মুছবেন? অ্যাপ থেকেও চলে যাবে, আর ফেরানো যাবে না।'), '</details></div></details>';
+}
+echo $G ? '' : none('এখনো কোনো র‍্যাফেল নেই। ওপরে একটা নাম দিয়ে শুরু করুন।');

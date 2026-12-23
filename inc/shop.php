@@ -154,6 +154,15 @@ function activate_coupon(?array $user, array $in): array {
 }
 
 /* ---------- লাকি ড্র ---------- */
+// "Bg (৩)" নামের মূল অংশ "Bg", আর এটি সেই র‍্যাফেলের ৩ নম্বর ড্র
+function raffle_base(string $t): string { return preg_replace('/ \([০-৯]+\)$/u', '', $t); }
+function raffle_no(string $t): int { return preg_match('/ \(([০-৯]+)\)$/u', $t, $m) ? (int)digits($m[1]) : 1; }
+function raffle_rows(string $base): array { return array_values(array_filter(rows('SELECT * FROM draws WHERE title LIKE ? ORDER BY id', [addcslashes($base, '%_\\') . '%']), fn($d) => raffle_base($d['title']) === $base)); }
+// র‍্যাফেলের পরের ড্র; আগেরটা বাকি থাকলে সেটাই ফেরত দেয়। [id, নাম]
+function next_round(string $base): array {
+  $no = 0; foreach (raffle_rows($base) as $d) { if ($d['status'] === 'ready') return [(int)$d['id'], $d['title']]; $no = max($no, raffle_no($d['title'])); }
+  $t = $no ? $base . ' (' . bn($no + 1) . ')' : $base; q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$t, date('Y-m-d')]); $id = (int)db()->lastInsertId(); logit("নতুন ড্র: $t"); return [$id, $t];
+}
 // ড্রতে থাকবে: অ্যাক্টিভ, মেয়াদ আছে, ইউজার ব্লক নয়; সেটিংস চালু থাকলে আগের জেতা কার্ড বাদ
 function pool_sql(): string {
   return "FROM coupons c LEFT JOIN users u ON u.id=c.user_id WHERE c.status='active' AND c.expires_at>? AND COALESCE(u.blocked,0)=0"

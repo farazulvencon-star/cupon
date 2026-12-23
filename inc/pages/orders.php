@@ -1,5 +1,4 @@
 <?php
-const NEXT = ['pending' => ['confirmed', 'নিশ্চিত করুন'], 'confirmed' => ['shipped', 'পাঠানো হয়েছে'], 'shipped' => ['delivered', 'ডেলিভারি হয়েছে']];
 if ($do === 'status') {
   $id = (int)post('id'); set_order_status($id, post('to')); logit("অর্ডার $id: " . ORDER_STATUS[post('to')]); flash('অর্ডার ' . bn($id) . ': ' . ORDER_STATUS[post('to')] . '। কাস্টমার নোটিফিকেশন পেয়েছে।');
   go(str_starts_with(post('back'), '?p=orders') ? post('back') : '?p=orders&id=' . $id);
