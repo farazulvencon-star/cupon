@@ -113,6 +113,33 @@ function fail(e) { S.busy = false; if (e.login) { render(); toast(e.msg); return
 function busyBtn(b) { Array.prototype.forEach.call(document.querySelectorAll('[data-send]'), function (x) { x.disabled = b; }); }
 function send(p, done) { if (S.busy) return; S.busy = true; busyBtn(true); p().then(function (r) { S.busy = false; done(r); }, fail); }
 
+/* লাকি ড্র: "মেগা", "মেগা (২)" মিলে একটি র‍্যাফেল */
+function raffles() {
+  var by = {}, l = [];
+  draws().forEach(function (d) {
+    var m = / \(([০-৯]+)\)$/.exec(d.title), n = m ? d.title.slice(0, m.index) : d.title; d.no = m ? +digits(m[1]) : 1;
+    var g = by['n' + n]; if (!g) { g = by['n' + n] = { name: n, ready: [], done: [], wins: 0, top: 0 }; l.push(g); }
+    g[d.status === 'done' ? 'done' : 'ready'].push(d); g.wins += d.winners.length; g.top = Math.max(g.top, d.id);
+  });
+  l.forEach(function (g) { g.done.sort(function (a, b) { return b.id - a.id; }); }); return l.sort(function (a, b) { return b.top - a.top; });
+}
+function hits(c, w) { var n = 0; for (var i = 0; i < 10; i++) if (c[i] === w[i]) n++; return n; }
+function balls(n) { return '<div class="balls" aria-label="' + esc(n) + '">' + n.split('').map(function (c) { return '<i class="d' + c + '">' + c + '</i>'; }).join('') + '</div>'; }
+function cells(c, w) { return '<div class="cells" aria-label="' + esc(c) + '">' + c.split('').map(function (x, i) { return '<i' + (x === w[i] ? ' class="hit"' : '') + '>' + x + '</i>'; }).join('') + '</div>'; }
+function when(d) { var n = Math.round((new Date(d + 'T00:00:00+06:00') - new Date(new Date(Date.now() + 216e5).toISOString().slice(0, 10) + 'T00:00:00+06:00')) / 864e5); return n === 0 ? ', আজ' : n === 1 ? ', আগামীকাল' : n > 1 ? ', ' + bn(n) + ' দিন বাকি' : ''; }
+// ওই ড্রয়ের সময় চালু ছিল এমন নিজের কার্ড; আগে জিতে থাকলে পরের ড্রতে থাকে না
+function wonBefore(c, id) { return set('exclude_winners') === '1' && draws().some(function (x) { return x.id < id && x.winners.some(function (w) { return w.card_no === c.card_no; }); }); }
+function inDraw(d, mine) { return mine.filter(function (c) { return c.activated_at && c.activated_at <= d.run_at && c.expires_at > d.run_at && c.status !== 'blocked' && !wonBefore(c, d.id); }); }
+function round(d, mine) {
+  var m = {}, me = inDraw(d, mine); d.winners.forEach(function (w) { m[w.card_no] = w; });
+  var won = mine.filter(function (c) { return m[c.card_no]; });
+  me = me.filter(function (c) { return !m[c.card_no]; }).sort(function (a, b) { return hits(b.card_no, d.winning_no) - hits(a.card_no, d.winning_no); });
+  return '<div class="rnd"><p class="rh"><b>ড্র ' + bn(d.no) + '</b><span>' + day(d.run_at) + '</span></p>' + balls(d.winning_no)
+    + won.map(function (c) { var w = m[c.card_no]; return '<div class="youwon"><b>আপনি জিতেছেন! ' + esc(w.title) + '</b>' + (w.prize ? '<p>' + esc(w.prize) + '</p>' : '') + cells(c.card_no, d.winning_no) + '<p>পুরস্কার নিতে আমরা আপনার মোবাইলে যোগাযোগ করব।</p></div>'; }).join('')
+    + me.slice(0, 2).map(function (c) { return '<div class="mine"><span>আপনার কার্ড</span>' + cells(c.card_no, d.winning_no) + '<p>' + (hits(c.card_no, d.winning_no) ? bn(hits(c.card_no, d.winning_no)) + 'টি সংখ্যা মিলেছে, এবার পুরস্কার হয়নি' : 'এবার কোনো সংখ্যা মেলেনি') + '</p></div>'; }).join('')
+    + (d.winners.length ? '<div class="wl"><span>বিজয়ী</span>' + d.winners.slice(0, 5).map(function (w) { return '<p><b>' + esc(w.title) + '</b><span>' + esc(w.phone) + '</span></p>'; }).join('') + (d.winners.length > 5 ? '<p>আরও ' + bn(d.winners.length - 5) + ' জন</p>' : '') + '</div>' : '<p class="nowin">এই ড্রতে কেউ জেতেননি</p>') + '</div>';
+}
+
 /* পাতা */
 var V = {
   auth: function () {
@@ -160,11 +187,18 @@ var V = {
   },
   unique: function (r) { return head(r.again ? 'আপনার আগের কার্ড' : 'কুপন অ্যাক্টিভ হয়েছে', 1, '') + '<main><div class="pcard" style="padding:24px 18px"><b>আপনার কার্ড নম্বর</b><div class="strip num" style="height:80px;margin:18px 0 12px">' + esc(r.card_no) + '</div><p style="max-width:100%">এই নম্বর লাকি ড্রতে থাকবে ' + day(r.expires_at) + ' পর্যন্ত। কুপন পাতায় সেভ আছে, তবু কুপনটা রেখে দিন। একই কুপন ও মোবাইল নম্বর দিলে কার্ড নম্বর আবার দেখা যাবে।</p></div><button class="btn" style="margin-top:16px" data-copy="' + esc(r.card_no) + '">নম্বর কপি করুন</button><button class="btn line" style="margin-top:10px" data-back>আরেকটি কুপন অ্যাক্টিভ করুন</button></main>'; },
   draws: function () {
-    var p = D.boot.prizes, l = draws(), m = {}; myCards().forEach(function (c) { m[c.card_no] = 1; });
-    return head('লাকি ড্র', 1, '') + '<main>' + (p.length ? '<div class="box"><b style="font-size:18px">পুরস্কারের নিয়ম</b>' + p.map(function (r) { return '<div class="rule"><strong>' + bn(r.matches) + '</strong><span>' + esc(r.title) + (r.prize ? '<br><span class="mute">' + esc(r.prize) + '</span>' : '') + '</span></div>'; }).join('') + '<p class="mute">কার্ড ও ড্র নম্বরের একই ঘরে কমপক্ষে এতগুলো সংখ্যা মিলতে হবে।</p></div>' : '')
-      + (l.length ? l.map(function (d) {
-        if (d.status === 'ready') return '<div class="box"><div class="row"><b>' + esc(d.title) + '</b><span class="tag">আসছে</span></div><p class="mute">' + day(d.draw_date) + '</p></div>';
-        return '<div class="box"><div class="row"><b>' + esc(d.title) + '</b><span class="mute">' + day(d.draw_date) + '</span></div><div class="strip num" style="margin:12px 0">' + esc(d.winning_no) + '</div>' + (d.winners.length ? d.winners.map(function (w) { return '<div class="winr' + (m[w.card_no] ? ' mine' : '') + '"><b class="cno">' + w.card_no.split('').map(function (c, i) { return c === d.winning_no[i] ? '<i>' + c + '</i>' : c; }).join('') + '</b><br>' + esc(w.title) + (w.prize ? ', ' + esc(w.prize) : '') + '<br><span class="mute">' + (m[w.card_no] ? 'আপনার কার্ড' : esc(w.phone)) + '</span></div>'; }).join('') : '<p class="mute">এবার কারও নম্বর মেলেনি।</p>') + '</div>';
+    var p = D.boot.prizes, mine = myCards(), on_ = mine.filter(function (c) { return live(c) && !wonBefore(c, Infinity); }), G = raffles();
+    var ex = '1234567890', dr = '1238567490'; // বোঝানোর নমুনা
+    return head('লাকি ড্র', 1, '') + '<main>'
+      + (on_.length ? '<div class="pcard my"><b>আপনার ' + bn(on_.length) + 'টি কার্ড ড্রতে আছে</b>' + on_.slice(0, 5).map(function (c) { return '<span class="mc">' + esc(c.card_no) + '</span>'; }).join('') + '<p style="margin-top:10px">মেয়াদ ' + day(on_.map(function (c) { return c.expires_at; }).sort()[0]) + (on_.length > 1 ? ' থেকে শেষ হতে শুরু করবে' : ' পর্যন্ত') + '</p>' + (on_.length > 5 ? '<p>আরও ' + bn(on_.length - 5) + 'টি কার্ড কুপন পাতায় আছে</p>' : '') + '</div>'
+        : on('coupon') ? '<div class="pcard my"><b>ড্রতে আপনার কোনো কার্ড নেই</b><p>কুপন অ্যাক্টিভ করলেই কার্ড নম্বর পাবেন, আর পরের ড্রতে থাকবেন।</p><button class="btn gold" style="margin-top:14px" data-tab="coupon">কুপন অ্যাক্টিভ করুন</button></div>' : '')
+      + '<details class="box how"' + (G.some(function (g) { return g.done.length; }) ? '' : ' open') + '><summary>কীভাবে জিতবেন</summary><ol><li><b>কুপন অ্যাক্টিভ করুন</b>১০ সংখ্যার একটি কার্ড নম্বর পাবেন।</li><li><b>ড্রয়ের দিন</b>মেশিন থেকে ১০টি সংখ্যা উঠবে, সেটাই ড্র নম্বর।</li><li><b>মিলিয়ে দেখুন</b>একই জায়গায় একই সংখ্যা থাকলে সেটা একটা মিল।</li></ol><div class="ex"><span>ড্র নম্বর</span>' + balls(dr) + '<span>কার্ড নম্বর</span>' + cells(ex, dr) + '<p>নমুনা: এখানে ' + bn(hits(ex, dr)) + 'টি সংখ্যা মিলেছে</p></div></details>'
+      + (p.length ? '<h2>কয়টা মিললে কী পাবেন</h2><div class="box">' + p.map(function (r, i) { return '<div class="rule"><strong>' + bn(r.matches) + '</strong><span><b>' + esc(r.title) + '</b>' + (r.prize ? '<br>' + esc(r.prize) : '') + '<br><span class="mute">' + (r.matches === 10 ? 'সব সংখ্যা মিললে' : 'কমপক্ষে ' + bn(r.matches) + 'টি মিললে') + '</span></span></div>'; }).join('') + '</div>' : '')
+      + '<h2>ড্র ও ফল</h2>' + (G.length ? G.map(function (g) {
+        var old = g.done.slice(2);
+        return '<section class="raf"><header><b>' + esc(g.name) + '</b><span>' + (g.done.length ? bn(g.done.length) + ' বার ড্র হয়েছে, ' + (g.wins ? bn(g.wins) + ' জন জিতেছেন' : 'এখনো কেউ জেতেননি') : 'এখনো ড্র হয়নি') + '</span></header>'
+          + g.ready.map(function (d) { return '<div class="soon"><b>' + (g.done.length ? 'পরের ড্র' : 'ড্র হবে') + '</b><span>' + day(d.draw_date) + when(d.draw_date) + '</span></div>'; }).join('')
+          + g.done.slice(0, 2).map(function (d) { return round(d, mine); }).join('') + (old.length ? '<details class="old"><summary>আগের আরও ' + bn(old.length) + 'টি ড্র দেখুন</summary>' + old.map(function (d) { return round(d, mine); }).join('') + '</details>' : '') + '</section>';
       }).join('') : empty('এখনো কোনো ড্র নেই', 'ড্রয়ের তারিখ ঠিক হলে এখানে দেখা যাবে।')) + '</main>';
   },
   sellers: function () {
@@ -259,7 +293,7 @@ document.addEventListener('submit', function (e) {
   e.preventDefault(); var f = e.target.dataset.form;
   if (f === 'auth') send(function () { return Api.enter(S.mode, S.mode === 'register' ? { name: v('name'), phone: v('phone'), pass: $('#pass').value } : { phone: v('phone'), pass: $('#pass').value }); }, function () { render(); });
   if (f === 'coupon') send(function () { return Api.act('activate', { code: v('code'), name: v('name'), phone: v('phone') }); }, function (r) {
-    var l = Store.get('cards', []).filter(function (c) { return c.card_no !== r.card_no; }); Store.set('cards', [{ code: r.code, card_no: r.card_no, expires_at: r.expires_at }].concat(l)); Store.set('holder', { name: v('name'), phone: v('phone') }); document.activeElement.blur(); go('unique', r); });
+    var l = Store.get('cards', []).filter(function (c) { return c.card_no !== r.card_no; }); Store.set('cards', [{ code: r.code, card_no: r.card_no, activated_at: r.activated_at, expires_at: r.expires_at }].concat(l)); Store.set('holder', { name: v('name'), phone: v('phone') }); document.activeElement.blur(); go('unique', r); });
 });
 document.addEventListener('visibilitychange', function () { if (!document.hidden && D.boot) Api.boot().then(function () { theme(); refresh(); }, function () {}); });
 

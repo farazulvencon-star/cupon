@@ -138,7 +138,7 @@ function activate_coupon(?array $user, array $in): array {
   if (!$c || ($c['status'] === 'blocked' && $c['card_no'] === null)) $bad('এই নম্বরের কোনো চালু কুপন নেই। কুপনের সঙ্গে মিলিয়ে আবার লিখুন।');
   if ($c['card_no'] !== null) {
     if ($c['holder_phone'] !== $ph) $bad('এই কুপন আগেই অন্য নম্বর দিয়ে অ্যাক্টিভ করা হয়েছে।');
-    return ['code' => $code, 'card_no' => $c['card_no'], 'expires_at' => $c['expires_at'], 'again' => true];
+    return ['code' => $code, 'card_no' => $c['card_no'], 'activated_at' => $c['activated_at'], 'expires_at' => $c['expires_at'], 'again' => true];
   }
   $exp = now(max(1, (int)setting('coupon_days')));
   for ($i = 0; ; $i++) {
@@ -150,7 +150,7 @@ function activate_coupon(?array $user, array $in): array {
     } catch (PDOException $e) { if (!dup($e) || $i > 20) throw $e; }
   }
   if ($uid) notify($uid, 'কুপন অ্যাক্টিভ হয়েছে', 'আপনার কার্ড নম্বর ' . $no, 'coupon');
-  return ['code' => $code, 'card_no' => $no, 'expires_at' => $exp];
+  return ['code' => $code, 'card_no' => $no, 'activated_at' => now(), 'expires_at' => $exp];
 }
 
 /* ---------- লাকি ড্র ---------- */

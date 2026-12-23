@@ -26,7 +26,7 @@ function ints(array $r, array $keys): array { foreach ($keys as $k) if ($r[$k] !
 function boot(): array {
   $s = settings();
   return [
-    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn'])),
+    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners'])),
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
     'banners' => rows('SELECT title,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock']),
@@ -40,9 +40,9 @@ function boot(): array {
 const DRAW_DELAY = 100;
 function draws(): array {
   $l = []; $open = date('Y-m-d H:i:s', time() - DRAW_DELAY);
-  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no,run_at FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 20") as $d) {
-    $d['id'] = (int)$d['id']; $wait = $d['status'] === 'done' && $d['run_at'] > $open; unset($d['run_at']);
-    if ($wait) { $d['status'] = 'ready'; $d['winning_no'] = null; $d['winners'] = []; $l[] = $d; continue; }
+  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no,run_at FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 40") as $d) {
+    $d['id'] = (int)$d['id']; $wait = $d['status'] === 'done' && $d['run_at'] > $open;
+    if ($wait) { $d['status'] = 'ready'; $d['winning_no'] = $d['run_at'] = null; $d['winners'] = []; $l[] = $d; continue; }
     $d['winners'] = array_map(fn($w) => ['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize']],
       rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id LIMIT 100', [$d['id']]));
     $l[] = $d;
