@@ -36,10 +36,13 @@ function boot(): array {
   ];
 }
 // ড্রয়ের ফল সবাই দেখতে পারে; মোবাইল নম্বরের মাঝখান ঢাকা থাকে
+// মঞ্চে অ্যানিমেশন শেষ হওয়ার আগে অ্যাপে যেন ফল ফাঁস না হয়
+const DRAW_DELAY = 100;
 function draws(): array {
-  $l = [];
-  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 20") as $d) {
-    $d['id'] = (int)$d['id'];
+  $l = []; $open = date('Y-m-d H:i:s', time() - DRAW_DELAY);
+  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no,run_at FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 20") as $d) {
+    $d['id'] = (int)$d['id']; $wait = $d['status'] === 'done' && $d['run_at'] > $open; unset($d['run_at']);
+    if ($wait) { $d['status'] = 'ready'; $d['winning_no'] = null; $d['winners'] = []; $l[] = $d; continue; }
     $d['winners'] = array_map(fn($w) => ['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize']],
       rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id LIMIT 100', [$d['id']]));
     $l[] = $d;
@@ -52,7 +55,7 @@ function state(array $u): array {
   foreach ($orders as &$o) { $o['status'] = ORDER_STATUS[$o['status']] ?? $o['status']; $o['items'] = array_map(fn($i) => ints($i, ['qty']), rows('SELECT name,qty FROM order_items WHERE order_id=?', [$o['id']])); }
   unset($o);
   $since = $u['created_at'];
-  $notes = rows('SELECT id,title,body,link,created_at FROM notifications WHERE user_id=? OR (user_id IS NULL AND created_at>=?) ORDER BY id DESC LIMIT 50', [$id, $since]);
+  $notes = rows('SELECT id,title,body,link,created_at FROM notifications WHERE (user_id=? OR (user_id IS NULL AND created_at>=?)) AND (link<>? OR created_at<=?) ORDER BY id DESC LIMIT 50', [$id, $since, 'draws', date('Y-m-d H:i:s', time() - DRAW_DELAY)]);
   foreach ($notes as &$n) { $n['seen'] = $n['id'] <= $u['notes_seen']; $n['id'] = (int)$n['id']; }
   unset($n);
   return [

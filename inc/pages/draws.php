@@ -19,7 +19,6 @@ if ($do === 'add') {
   q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$t, $dt]); logit("নতুন ড্র: $t"); flash('ড্র তৈরি হয়েছে।'); go('?p=draws');
 }
 if ($do === 'del') { q("DELETE FROM draws WHERE id=? AND status='ready'", [(int)post('id')]); flash('ড্র মুছে গেছে।'); go('?p=draws'); }
-if ($do === 'run') { $id = (int)post('id'); run_draw($id, (int)$me['id']); logit('ড্র সম্পন্ন: ' . val('SELECT title FROM draws WHERE id=?', [$id])); go('?p=draws&id=' . $id); }
 if ($do === 'given') { q('UPDATE draw_winners SET delivered=1-delivered WHERE id=?', [(int)post('id')]); go('?p=draws&id=' . (int)post('draw')); }
 
 if ($id = (int)get('id')) {
@@ -37,11 +36,11 @@ if ($id = (int)get('id')) {
   return;
 }
 $n = pool_count();
-echo '<p class="help">এখন ড্রতে থাকবে <b>', bn($n), 'টি</b> চালু কার্ড। <a href="?p=cards&s=live">দেখুন</a></p>', form('add', [], 'class="card"'), '<h3>নতুন ড্র</h3>', input('title', 'ড্রয়ের নাম', $old['title'] ?? '', 'required placeholder="যেমন: জানুয়ারি মেগা ড্র"'), input('draw_date', 'তারিখ', $old['draw_date'] ?? date('Y-m-d'), 'type="date" required', 'অ্যাপে এই তারিখ দেখাবে'), '<button>ড্র তৈরি করুন</button></form>';
+echo '<p class="help">এখন ড্রতে থাকবে <b>', bn($n), 'টি</b> চালু কার্ড। <a href="?p=cards&s=live">দেখুন</a></p><p class="help">ড্র হয় আলাদা মঞ্চ পাতায়, টিভি বা প্রজেক্টরে দেখানোর জন্য। আগে <a target="_blank" href="stage.php">মহড়া দিয়ে নিন</a>, তাতে কিছু সেভ হয় না।</p>', form('add', [], 'class="card"'), '<h3>নতুন ড্র</h3>', input('title', 'ড্রয়ের নাম', $old['title'] ?? '', 'required placeholder="যেমন: জানুয়ারি মেগা ড্র"'), input('draw_date', 'তারিখ', $old['draw_date'] ?? date('Y-m-d'), 'type="date" required', 'অ্যাপে এই তারিখ দেখাবে'), '<button>ড্র তৈরি করুন</button></form>';
 foreach (rows("SELECT d.*,(SELECT COUNT(*) FROM draw_winners w WHERE w.draw_id=d.id) w FROM draws d ORDER BY status='ready' DESC,id DESC LIMIT 60") as $d) {
   echo '<div class="card"><h3>', h($d['title']), '</h3><p>', when($d['draw_date'], false);
-  if ($d['status'] === 'ready') echo '</p><div class="acts">', btn('run', ['id' => $d['id']], 'ড্র শুরু করুন', '', bn($n) . 'টি কার্ডের মধ্যে ড্র হবে। ফল সঙ্গে সঙ্গে অ্যাপে চলে যাবে এবং বিজয়ীরা নোটিফিকেশন পাবে। শুরু করবেন?'), btn('del', ['id' => $d['id']], 'মুছুন', 'danger', 'ড্রটি মুছবেন?'), '</div></div>';
-  else echo ', ড্র নম্বর <b class="no">', h($d['winning_no']), '</b>, বিজয়ী ', bn($d['w']), ' জন</p><a class="ghost" href="?p=draws&id=', $d['id'], '">ফল দেখুন</a></div>';
+  if ($d['status'] === 'ready') echo '</p><div class="acts">', '<a class="b" target="_blank" href="stage.php?id=', $d['id'], '">ড্র মঞ্চ খুলুন</a>', btn('del', ['id' => $d['id']], 'মুছুন', 'danger', 'ড্রটি মুছবেন?'), '</div></div>';
+  else echo ', ড্র নম্বর <b class="no">', h($d['winning_no']), '</b>, বিজয়ী ', bn($d['w']), ' জন</p><div class="acts"><a class="ghost" href="?p=draws&id=', $d['id'], '">ফল দেখুন</a><a class="ghost" target="_blank" href="stage.php?id=', $d['id'], '">মঞ্চে আবার দেখান</a></div></div>';
 }
 $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC'); $rest = 100 - array_sum(array_column($rules, 'chance'));
 // স্বাভাবিকভাবেই কতজনের সবচেয়ে কম স্তরের মিল হয়ে যাবে তার হিসাব
