@@ -93,6 +93,7 @@ try {
     case 'seen': $u = user(); q('UPDATE users SET notes_seen=(SELECT COALESCE(MAX(id),0) FROM notifications) WHERE id=?', [$u['id']]); out(['ok' => 1]);
     case 'order': $u = user(); need('on_shop'); throttle('order:' . $u['id'], 20, 60); $r = place_order($u, $in);
       if ($u['addr'] === '') q('UPDATE users SET addr=? WHERE id=?', [text($in['addr'], 250), $u['id']]); out($r);
+    case 'find': out(find_cards($in));
     case 'activate': need('on_coupon'); out(activate_coupon(($_SERVER['HTTP_X_TOKEN'] ?? '') !== '' ? user() : null, $in));
     case 'seller': $u = user(); need('on_seller'); throttle('seller:' . $u['id'], 10, 60); add_seller($in, (int)$u['id'], 'pending'); out(['ok' => 1]);
   }

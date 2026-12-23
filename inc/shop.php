@@ -153,6 +153,19 @@ function activate_coupon(?array $user, array $in): array {
   return ['code' => $code, 'card_no' => $no, 'activated_at' => now(), 'expires_at' => $exp];
 }
 
+// লগইন ছাড়া নিজের কার্ড ফিরে পাওয়া: মোবাইল + সেই মোবাইলের যেকোনো একটি কুপনের শেষ ৪ সংখ্যা।
+// কোনটা ভুল সেটা বলা হয় না, আর ভুল হলে মোবাইল ও আইপি দুই দিক থেকেই চেষ্টা সীমিত।
+function find_cards(array $in): array {
+  $ph = phone($in['phone'] ?? ''); $d = digits($in['last4'] ?? '');
+  if (strlen($d) !== 4 && strlen($d) !== 12) throw new UserError('কুপন নম্বরের শেষ ৪টি সংখ্যা লিখুন।');
+  $keys = ['find:' . $ph => 6, 'findip:' . ip() => 40]; foreach ($keys as $k => $max) throttle_check($k, $max, 30);
+  $l = rows('SELECT code,card_no,status,activated_at,expires_at FROM coupons WHERE holder_phone=? AND card_no IS NOT NULL ORDER BY activated_at DESC,id DESC LIMIT 200', [$ph]);
+  $ok = false; foreach ($l as $c) if (str_ends_with($c['code'], $d)) $ok = true;
+  if (!$ok) { foreach ($keys as $k => $max) throttle_hit($k); throw new UserError('মোবাইল নম্বর আর কুপনের সংখ্যা মিলছে না। দুটোই আবার দেখে লিখুন।'); }
+  foreach ($l as &$c) $c['code'] = '…' . substr($c['code'], -4); // পুরো কুপন নম্বর ফেরত যায় না
+  return ['cards' => $l];
+}
+
 /* ---------- লাকি ড্র ---------- */
 // "Bg (৩)" নামের মূল অংশ "Bg", আর এটি সেই র‍্যাফেলের ৩ নম্বর ড্র
 function raffle_base(string $t): string { return preg_replace('/ \([০-৯]+\)$/u', '', $t); }

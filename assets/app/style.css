@@ -105,3 +105,8 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .mine{margin-top:13px}.mine p{margin-top:6px;font-size:15px}.nowin{margin-top:12px;color:var(--mute)}
 .youwon{margin-top:13px;border:2px solid var(--gold);background:#FFF9EA;border-radius:12px;padding:12px}.youwon>b{font-size:19px;color:var(--ok)}.youwon p{margin:5px 0}.youwon .cells i:not(.hit){background:#fff}
 .wl{margin-top:13px}.wl p{display:flex;justify-content:space-between;gap:12px;padding:5px 0}.old{border-top:1px solid var(--line)}
+
+/* ---------- কার্ড খোঁজা ---------- */
+.cpn{display:flex;align-items:center;justify-content:center;gap:9px;background:#fff;border:1.5px dashed var(--line);border-radius:12px;padding:11px;margin-bottom:9px;font-size:19px;letter-spacing:.05em;color:#A594AA;font-variant-numeric:tabular-nums}.cpn b{background:var(--gold);color:var(--ink);border-radius:7px;padding:1px 9px}
+.field .l4{font-size:21px;font-weight:700;letter-spacing:.12em}.field .l4::placeholder{font-size:16px;font-weight:400;letter-spacing:0}
+.btn.clear{background:none;color:#fff;border:1.5px solid rgba(255,255,255,.6)}

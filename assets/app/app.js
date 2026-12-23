@@ -56,7 +56,7 @@ function myCards() { var l = D.me.coupons.slice(), has = {}; l.forEach(function 
 function isSeller() { return D.me.sellers.some(function (s) { return s.ledger; }); }
 function draws() { return D.boot.draws || []; }
 function myWins() { var m = {}; myCards().forEach(function (c) { m[c.card_no] = 1; }); return draws().filter(function (d) { return d.winners.some(function (w) { return m[w.card_no]; }); }); }
-function live(c) { return c.live !== undefined ? c.live : new Date(c.expires_at.replace(' ', 'T') + '+06:00') > new Date(); }
+function live(c) { return c.live !== undefined ? c.live : c.status !== 'blocked' && new Date(c.expires_at.replace(' ', 'T') + '+06:00') > new Date(); }
 function count() { return items().reduce(function (s, x) { return s + x.q; }, 0); }
 function sum() { return items().reduce(function (s, x) { return s + x.q * x.p.price; }, 0); }
 function fee() { return +set('delivery_fee') || 0; }
@@ -95,7 +95,7 @@ function head(t, sub, right) { return '<header class="top' + (sub ? ' sub' : '')
 function nav(v) { return '<nav class="nav">' + [['home', 'হোম', 'home', 1], ['coupon', 'কুপন', 'card', on('coupon')], ['orders', 'অর্ডার', 'list', on('shop')], ['account', 'অ্যাকাউন্ট', 'user', 1]].filter(function (x) { return x[3]; }).map(function (x) { return '<button data-tab="' + x[0] + '"' + (v === x[0] ? ' class="on"' : '') + '>' + I[x[2]] + x[1] + '</button>'; }).join('') + '</nav>'; }
 function links() {
   return '<button data-go="profile">' + I.user + '<span>প্রোফাইল ও ঠিকানা</span></button>' + (on('shop') ? '<button data-tab="orders">' + I.list + '<span>আমার অর্ডার</span></button>' : '') + '<button data-go="fav">' + I.heart + '<span>পছন্দের তালিকা</span></button>'
-    + (on('draw') ? '<button data-go="draws">' + I.gift + '<span>লাকি ড্র</span></button>' : '') + (on('seller') || isSeller() ? '<button data-go="sellers">' + I.shop + '<span>' + (isSeller() ? 'আমার সেলার হিসাব' : 'সেলার রেজিস্ট্রেশন') + '</span></button>' : '')
+    + (on('coupon') || on('draw') ? '<button data-go="find">' + I.find + '<span>আমার কার্ড খুঁজুন</span></button>' : '') + (on('draw') ? '<button data-go="draws">' + I.gift + '<span>লাকি ড্র</span></button>' : '') + (on('seller') || isSeller() ? '<button data-go="sellers">' + I.shop + '<span>' + (isSeller() ? 'আমার সেলার হিসাব' : 'সেলার রেজিস্ট্রেশন') + '</span></button>' : '')
     + (set('facebook_url') ? '<button data-act="fb">' + I.fb + '<span>ফেসবুক পেজ</span></button>' : '') + (set('whatsapp') ? '<button data-act="wa">' + I.chat + '<span>হোয়াটসঅ্যাপে লিখুন</span></button>' : '') + (set('help_text') ? '<button data-go="help">' + I.info + '<span>সাহায্য ও শর্ত</span></button>' : '') + (set('phone') ? '<button data-act="call">' + I.phone + '<span>কল করুন, ' + esc(set('phone')) + '</span></button>' : '');
 }
 function closeMenu() { var m = $('.pop'); if (m) m.remove(); return !!m; }
@@ -183,7 +183,15 @@ var V = {
     var l = myCards(), u = D.me.user || Store.get('holder', {});
     return head('কুপন অ্যাক্টিভেশন') + '<main><form data-form="coupon"><div class="pcard"><b>কুপন নম্বর লিখুন</b><p>কুপনে ছাপা ১২ সংখ্যার নম্বরটি নিচের ঘরে দিন। মেয়াদ ' + bn(set('coupon_days')) + ' দিন।</p><input class="strip" id="code" type="tel" autocomplete="off" placeholder="0000 0000 0000" aria-label="কুপন নম্বর"></div><div style="margin-top:16px">' + field('name', 'আপনার নাম', u.name, 'text', 'পুরো নাম', 'autocomplete="name"') + field('phone', 'মোবাইল নম্বর', u.phone, 'tel', '01XXXXXXXXX', 'autocomplete="tel"') + '</div><p class="mute">অ্যাকাউন্ট লাগবে না। ড্রতে জিতলে এই নম্বরেই যোগাযোগ করা হবে।</p>' + ERR + '<button class="btn" id="cb" data-send disabled>অ্যাক্টিভ করুন</button></form>'
       + (on('draw') ? '<button class="box sell" style="margin-top:16px" data-go="draws">' + I.gift + '<span><b>লাকি ড্র</b><br><span class="mute">পুরস্কার, তারিখ ও ফল দেখুন</span></span></button>' : '')
-      + (l.length ? '<h2>আমার কার্ড নম্বর</h2>' + l.map(function (c) { return '<div class="box row"><div><b class="cno">' + esc(c.card_no) + '</b><p class="mute">কুপন ' + g4(c.code) + '<br>' + (live(c) ? 'মেয়াদ ' + day(c.expires_at) + ' পর্যন্ত' : c.status !== 'blocked' ? 'মেয়াদ শেষ হয়েছে ' + day(c.expires_at) : 'কার্ডটি বন্ধ আছে') + '</p></div><button class="btn line" style="width:auto;min-height:44px" data-copy="' + esc(c.card_no) + '">কপি</button></div>'; }).join('') : '') + '</main>' + nav('coupon');
+      + '<button class="box sell" style="margin-top:' + (on('draw') ? 12 : 16) + 'px" data-go="find">' + I.find + '<span><b>আমার কার্ড খুঁজুন</b><br><span class="mute">আগে অ্যাক্টিভ করা কার্ড দেখা না গেলে</span></span></button>'
+      + (l.length ? '<h2 id="mine">আমার কার্ড নম্বর</h2>' + l.map(function (c) { return '<div class="box row"><div><b class="cno">' + esc(c.card_no) + '</b><p class="mute">কুপন ' + esc(g4(c.code)) + '<br>' + (live(c) ? 'মেয়াদ ' + day(c.expires_at) + ' পর্যন্ত' : c.status !== 'blocked' ? 'মেয়াদ শেষ হয়েছে ' + day(c.expires_at) : 'কার্ডটি বন্ধ আছে') + '</p></div><button class="btn line" style="width:auto;min-height:44px" data-copy="' + esc(c.card_no) + '">কপি</button></div>'; }).join('') : '') + '</main>' + nav('coupon');
+  },
+  find: function () {
+    var h = D.me.user || Store.get('holder', {});
+    return head('আমার কার্ড খুঁজুন', 1, '') + '<main><form data-form="find"><p style="margin-bottom:18px">অন্য ফোন বা ব্রাউজারে অ্যাক্টিভ করা কার্ডও এখানে পাবেন। পাসওয়ার্ড লাগবে না।</p>'
+      + field('phone', 'যে মোবাইল নম্বর দিয়ে অ্যাক্টিভ করেছিলেন', h.phone, 'tel', '01XXXXXXXXX', 'autocomplete="tel"')
+      + '<div class="field"><label for="last4">যেকোনো একটি কুপনের শেষ ৪ সংখ্যা</label><div class="cpn" aria-hidden="true"><span>0000 0000</span><b>1234</b></div><input id="last4" class="l4" type="tel" autocomplete="off" maxlength="14" placeholder="শেষ ৪ সংখ্যা"></div>' + ERR
+      + '<button class="btn" data-send>কার্ড খুঁজুন</button></form><p class="mute" style="margin-top:18px">কয়েকটা কুপন অ্যাক্টিভ করে থাকলে যেকোনো একটির সংখ্যা দিলেই সবগুলো আসবে। কুপনের কাগজ হারিয়ে গেলে আমাদের সঙ্গে যোগাযোগ করুন।</p>' + (set('phone') ? '<button class="btn line" style="margin-top:12px" data-act="call">কল করুন</button>' : '') + '</main>';
   },
   unique: function (r) { return head(r.again ? 'আপনার আগের কার্ড' : 'কুপন অ্যাক্টিভ হয়েছে', 1, '') + '<main><div class="pcard" style="padding:24px 18px"><b>আপনার কার্ড নম্বর</b><div class="strip num" style="height:80px;margin:18px 0 12px">' + esc(r.card_no) + '</div><p style="max-width:100%">এই নম্বর লাকি ড্রতে থাকবে ' + day(r.expires_at) + ' পর্যন্ত। কুপন পাতায় সেভ আছে, তবু কুপনটা রেখে দিন। একই কুপন ও মোবাইল নম্বর দিলে কার্ড নম্বর আবার দেখা যাবে।</p></div><button class="btn" style="margin-top:16px" data-copy="' + esc(r.card_no) + '">নম্বর কপি করুন</button><button class="btn line" style="margin-top:10px" data-back>আরেকটি কুপন অ্যাক্টিভ করুন</button></main>'; },
   draws: function () {
@@ -191,7 +199,7 @@ var V = {
     var ex = '1234567890', dr = '1238567490'; // বোঝানোর নমুনা
     return head('লাকি ড্র', 1, '') + '<main>'
       + (on_.length ? '<div class="pcard my"><b>আপনার ' + bn(on_.length) + 'টি কার্ড ড্রতে আছে</b>' + on_.slice(0, 5).map(function (c) { return '<span class="mc">' + esc(c.card_no) + '</span>'; }).join('') + '<p style="margin-top:10px">মেয়াদ ' + day(on_.map(function (c) { return c.expires_at; }).sort()[0]) + (on_.length > 1 ? ' থেকে শেষ হতে শুরু করবে' : ' পর্যন্ত') + '</p>' + (on_.length > 5 ? '<p>আরও ' + bn(on_.length - 5) + 'টি কার্ড কুপন পাতায় আছে</p>' : '') + '</div>'
-        : on('coupon') ? '<div class="pcard my"><b>ড্রতে আপনার কোনো কার্ড নেই</b><p>কুপন অ্যাক্টিভ করলেই কার্ড নম্বর পাবেন, আর পরের ড্রতে থাকবেন।</p><button class="btn gold" style="margin-top:14px" data-tab="coupon">কুপন অ্যাক্টিভ করুন</button></div>' : '')
+        : on('coupon') ? '<div class="pcard my"><b>ড্রতে আপনার কোনো কার্ড নেই</b><p>কুপন অ্যাক্টিভ করলেই কার্ড নম্বর পাবেন, আর পরের ড্রতে থাকবেন।</p><button class="btn gold" style="margin-top:14px" data-tab="coupon">কুপন অ্যাক্টিভ করুন</button><button class="btn sm clear" data-go="find">আগে করেছি, আমার কার্ড খুঁজুন</button></div>' : '')
       + '<details class="box how"' + (G.some(function (g) { return g.done.length; }) ? '' : ' open') + '><summary>কীভাবে জিতবেন</summary><ol><li><b>কুপন অ্যাক্টিভ করুন</b>১০ সংখ্যার একটি কার্ড নম্বর পাবেন।</li><li><b>ড্রয়ের দিন</b>মেশিন থেকে ১০টি সংখ্যা উঠবে, সেটাই ড্র নম্বর।</li><li><b>মিলিয়ে দেখুন</b>একই জায়গায় একই সংখ্যা থাকলে সেটা একটা মিল।</li></ol><div class="ex"><span>ড্র নম্বর</span>' + balls(dr) + '<span>কার্ড নম্বর</span>' + cells(ex, dr) + '<p>নমুনা: এখানে ' + bn(hits(ex, dr)) + 'টি সংখ্যা মিলেছে</p></div></details>'
       + (p.length ? '<h2>কয়টা মিললে কী পাবেন</h2><div class="box">' + p.map(function (r, i) { return '<div class="rule"><strong>' + bn(r.matches) + '</strong><span><b>' + esc(r.title) + '</b>' + (r.prize ? '<br>' + esc(r.prize) : '') + '<br><span class="mute">' + (r.matches === 10 ? 'সব সংখ্যা মিললে' : 'কমপক্ষে ' + bn(r.matches) + 'টি মিললে') + '</span></span></div>'; }).join('') + '</div>' : '')
       + '<h2>ড্র ও ফল</h2>' + (G.length ? G.map(function (g) {
@@ -292,6 +300,12 @@ document.addEventListener('input', function (e) {
 document.addEventListener('submit', function (e) {
   e.preventDefault(); var f = e.target.dataset.form;
   if (f === 'auth') send(function () { return Api.enter(S.mode, S.mode === 'register' ? { name: v('name'), phone: v('phone'), pass: $('#pass').value } : { phone: v('phone'), pass: $('#pass').value }); }, function () { render(); });
+  if (f === 'find') send(function () { return Api.call('find', { phone: v('phone'), last4: v('last4') }); }, function (r) {
+    var got = {}; r.cards.forEach(function (c) { got[c.card_no] = 1; });
+    Store.set('cards', r.cards.concat(Store.get('cards', []).filter(function (c) { return !got[c.card_no]; })));
+    var h = Store.get('holder', {}); Store.set('holder', { name: h.name || '', phone: digits(v('phone')).replace(/^88/, '') });
+    document.activeElement.blur(); S.stack = [{ v: 'home' }, { v: 'coupon' }]; render(); $('#mine').scrollIntoView(); toast(bn(r.cards.length) + 'টি কার্ড পাওয়া গেছে');
+  });
   if (f === 'coupon') send(function () { return Api.act('activate', { code: v('code'), name: v('name'), phone: v('phone') }); }, function (r) {
     var l = Store.get('cards', []).filter(function (c) { return c.card_no !== r.card_no; }); Store.set('cards', [{ code: r.code, card_no: r.card_no, activated_at: r.activated_at, expires_at: r.expires_at }].concat(l)); Store.set('holder', { name: v('name'), phone: v('phone') }); document.activeElement.blur(); go('unique', r); });
 });
