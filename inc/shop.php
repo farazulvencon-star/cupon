@@ -124,6 +124,26 @@ function make_coupons(string $name, int $qty): int {
     return $b;
   });
 }
+// একটি কার্ড অ্যাক্টিভ হওয়ার দিন থেকে সর্বোচ্চ এত দিন চলতে পারে
+const MAX_DAYS = 365;
+function last_day(string $activated): string { return date('Y-m-d H:i:s', strtotime($activated . ' +' . MAX_DAYS . ' days')); }
+// নতুন কুপন অ্যাক্টিভ করলে একই মোবাইলের যে কার্ডগুলোর মেয়াদ এখনো আছে সেগুলো $days দিন বাড়ে।
+// মেয়াদ শেষ বা বন্ধ কার্ড কখনো বাড়ে না। প্রতিটি সারি তালা দিয়ে পড়া হয়, তাই একসঙ্গে দুইবার হলেও হিসাব ঠিক থাকে।
+function renew_cards(string $ph, int $except, string $at, int $days): array {
+  $done = [];
+  foreach (rows("SELECT id FROM coupons WHERE holder_phone=? AND id<>? AND status='active' AND expires_at>? ORDER BY id", [$ph, $except, $at]) as $x) {
+    $c = row('SELECT id,card_no,status,activated_at,expires_at FROM coupons WHERE id=? FOR UPDATE', [$x['id']]);
+    if ($c['status'] !== 'active' || $c['expires_at'] <= $at) continue;
+    $to = min(date('Y-m-d H:i:s', strtotime("{$c['expires_at']} +$days days")), last_day($c['activated_at'])); if ($to <= $c['expires_at']) continue;
+    q('UPDATE coupons SET expires_at=?,renewed=renewed+1 WHERE id=?', [$to, $c['id']]); $done[] = ['card_no' => $c['card_no'], 'expires_at' => $to];
+  }
+  return $done;
+}
+// ফোনে সেভ থাকা কার্ডের এখনকার মেয়াদ; অন্য ফোনে মেয়াদ বাড়লেও যেন ঠিক দেখায়
+function sync_cards(array $in): array {
+  $l = array_values(array_unique(array_filter(array_map(fn($x) => is_scalar($x) ? digits($x) : '', array_slice((array)($in['cards'] ?? []), 0, 200)), fn($x) => strlen($x) === 10)));
+  return ['cards' => $l ? rows('SELECT card_no,status,expires_at FROM coupons WHERE card_no IN (' . implode(',', array_fill(0, count($l), '?')) . ')', $l) : []];
+}
 // অ্যাকাউন্ট ছাড়াই যে কেউ পারে। নাম ও মোবাইল লাগে বিজয়ীকে খুঁজে পেতে।
 // একটি কুপন সারা জীবনে একজনই নিতে পারে: UPDATE-এর শর্তগুলো একসঙ্গে আসা অনুরোধেও শুধু প্রথমজনকে দেয়,
 // আর card_no বসে গেলে কোথাও সেটা মোছা বা অন্য কাউকে দেওয়ার পথ নেই।
@@ -140,17 +160,20 @@ function activate_coupon(?array $user, array $in): array {
     if ($c['holder_phone'] !== $ph) $bad('এই কুপন আগেই অন্য নম্বর দিয়ে অ্যাক্টিভ করা হয়েছে।');
     return ['code' => $code, 'card_no' => $c['card_no'], 'activated_at' => $c['activated_at'], 'expires_at' => $c['expires_at'], 'again' => true];
   }
-  $exp = now(max(1, (int)setting('coupon_days')));
-  for ($i = 0; ; $i++) {
-    $no = random_digits(10);
-    try {
-      $n = q("UPDATE coupons SET status='active',user_id=?,holder_name=?,holder_phone=?,card_no=?,activated_at=?,expires_at=? WHERE id=? AND status='unused' AND card_no IS NULL AND holder_phone=''", [$uid, $name, $ph, $no, now(), $exp, $c['id']])->rowCount();
-      if (!$n) throw new UserError('এই কুপন আগেই অ্যাক্টিভ করা হয়েছে।');
-      break;
-    } catch (PDOException $e) { if (!dup($e) || $i > 20) throw $e; }
-  }
-  if ($uid) notify($uid, 'কুপন অ্যাক্টিভ হয়েছে', 'আপনার কার্ড নম্বর ' . $no, 'coupon');
-  return ['code' => $code, 'card_no' => $no, 'activated_at' => now(), 'expires_at' => $exp];
+  [$no, $at, $exp, $more] = tx(function () use ($c, $uid, $name, $ph) {
+    $days = min(MAX_DAYS, max(1, (int)setting('coupon_days'))); $at = now(); $exp = date('Y-m-d H:i:s', strtotime("$at +$days days"));
+    for ($i = 0; ; $i++) {
+      $no = random_digits(10);
+      try {
+        $n = q("UPDATE coupons SET status='active',user_id=?,holder_name=?,holder_phone=?,card_no=?,activated_at=?,expires_at=? WHERE id=? AND status='unused' AND card_no IS NULL AND holder_phone=''", [$uid, $name, $ph, $no, $at, $exp, $c['id']])->rowCount();
+        if (!$n) throw new UserError('এই কুপন আগেই অ্যাক্টিভ করা হয়েছে।');
+        break;
+      } catch (PDOException $e) { if (!dup($e) || $i > 20) throw $e; }
+    }
+    return [$no, $at, $exp, renew_cards($ph, (int)$c['id'], $at, $days)];
+  });
+  if ($uid) notify($uid, 'কুপন অ্যাক্টিভ হয়েছে', 'আপনার কার্ড নম্বর ' . $no . ($more ? '। আগের ' . bn(count($more)) . 'টি চালু কার্ডের মেয়াদও বেড়েছে।' : ''), 'coupon');
+  return ['code' => $code, 'card_no' => $no, 'activated_at' => $at, 'expires_at' => $exp, 'renewed' => $more];
 }
 
 // লগইন ছাড়া নিজের কার্ড ফিরে পাওয়া: মোবাইল + সেই মোবাইলের যেকোনো একটি কুপনের শেষ ৪ সংখ্যা।

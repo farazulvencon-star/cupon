@@ -75,8 +75,8 @@ CREATE TABLE coupons (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, batch_id INT UNSIGNED NOT NULL,
   code CHAR(12) NOT NULL UNIQUE, status VARCHAR(10) NOT NULL DEFAULT 'unused', user_id INT UNSIGNED NULL,
   card_no CHAR(10) NULL UNIQUE, activated_at DATETIME NULL, expires_at DATETIME NULL,
-  serial INT NOT NULL DEFAULT 0, seller_id INT NULL, holder_name VARCHAR(80) NOT NULL DEFAULT '', holder_phone VARCHAR(11) NOT NULL DEFAULT '',
-  KEY k_draw (status, expires_at), KEY k_user (user_id), KEY k_seller (seller_id),
+  serial INT NOT NULL DEFAULT 0, seller_id INT NULL, holder_name VARCHAR(80) NOT NULL DEFAULT '', holder_phone VARCHAR(11) NOT NULL DEFAULT '', renewed SMALLINT NOT NULL DEFAULT 0,
+  KEY k_phone (holder_phone), KEY k_draw (status, expires_at), KEY k_user (user_id), KEY k_seller (seller_id),
   CONSTRAINT fk_cou_batch FOREIGN KEY (batch_id) REFERENCES coupon_batches(id),
   CONSTRAINT fk_cou_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -124,7 +124,7 @@ CREATE TABLE audit (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO settings (k,v) VALUES
-('schema','4'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#4A1D52'),('color_accent','#FFB31A'),
+('schema','5'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#4A1D52'),('color_accent','#FFB31A'),
 ('delivery_fee','0'),('coupon_days','90'),('coupon_title','কুপন কার্ড আছে?'),('coupon_text','কুপন নম্বর দিয়ে লাকি ড্রয়ের ১০ সংখ্যার কার্ড নম্বর নিন।'),
 ('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('exclude_winners','1');
 INSERT INTO draw_rules (matches,title,prize,chance) VALUES (10,'প্রথম পুরস্কার','',1),(9,'দ্বিতীয় পুরস্কার','',5),(8,'তৃতীয় পুরস্কার','',20);

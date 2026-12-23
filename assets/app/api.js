@@ -22,6 +22,16 @@ var Api = {
   },
   boot: function () { return Api.call('boot').then(function (b) { D.boot = b; Store.set('boot', b); }); },
   state: function () { if (!D.token) return Promise.resolve(); return Api.call('state').then(function (s) { D.me = s; Store.set('me', s); }); },
+  // ফোনে সেভ থাকা কার্ডের মেয়াদ মিলিয়ে নেয়; কিছু বদলালে true
+  sync: function () {
+    var l = Store.get('cards', []); if (!l.length) return Promise.resolve(false);
+    return Api.call('sync', { cards: l.map(function (c) { return c.card_no; }) }).then(function (r) { return Api.fresh(r.cards); }, function () { return false; });
+  },
+  fresh: function (cards) {
+    var m = {}, ch = false, l = Store.get('cards', []); cards.forEach(function (c) { m[c.card_no] = c; });
+    l.forEach(function (c) { var n = m[c.card_no]; if (n && (n.expires_at !== c.expires_at || (n.status && n.status !== (c.status || 'active')))) { c.expires_at = n.expires_at; if (n.status) c.status = n.status; ch = true; } });
+    if (ch) Store.set('cards', l); return ch;
+  },
   enter: function (a, body) { return Api.call(a, body).then(function (r) { D.token = r.token; Store.set('token', r.token); return Api.state(); }); },
   forget: function () { D.token = ''; D.me = EMPTY; Store.set('token', ''); Store.set('me', EMPTY); },
   // কাজ শেষে নিজের তথ্য নতুন করে আনে; আনতে না পারলেও কাজটা সফল ধরা হয়

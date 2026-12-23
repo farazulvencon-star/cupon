@@ -7,7 +7,8 @@ $left = function ($c) use ($now) { $d = (int)ceil((strtotime($c['expires_at']) -
 $cid = (int)(post('id') ?: get('id')); $C = $cid ? row('SELECT c.*,s.shop,b.name batch FROM coupons c LEFT JOIN sellers s ON s.id=c.seller_id LEFT JOIN coupon_batches b ON b.id=c.batch_id WHERE c.id=?', [$cid]) : null;
 if ($do && !$C) throw new UserError('কুপন পাওয়া যায়নি।');
 if ($do === 'extend') {
-  $n = (int)digits(post('days')); if ($n < 1 || $n > 3650) throw new UserError('১ থেকে ৩৬৫০ দিনের মধ্যে দিন।'); if (!$C['card_no']) throw new UserError('কুপনটি এখনো অ্যাক্টিভ হয়নি।');
+  $n = (int)digits(post('days')); if (!$C['card_no']) throw new UserError('কুপনটি এখনো অ্যাক্টিভ হয়নি।'); if ($C['expires_at'] <= $now) throw new UserError('মেয়াদ শেষ হওয়া কার্ড আর চালু করা যায় না।');
+  $max = (int)floor((strtotime(last_day($C['activated_at'])) - time()) / 86400); if ($n < 1 || $n > $max) throw new UserError('একটি কার্ড অ্যাক্টিভ হওয়ার দিন থেকে সর্বোচ্চ ৩৬৫ দিন চলে। এই কার্ডে ১ থেকে ' . bn(max(1, $max)) . ' দিন দেওয়া যাবে।');
   q('UPDATE coupons SET expires_at=? WHERE id=?', [date('Y-m-d H:i:s', strtotime("+$n days")), $cid]); logit("কার্ড {$C['card_no']}: মেয়াদ আজ থেকে $n দিন"); flash('মেয়াদ বদলেছে।'); go('?p=cards&id=' . $cid);
 }
 if ($do === 'toggle') {
@@ -15,9 +16,10 @@ if ($do === 'toggle') {
 }
 if ($C) {
   $title = 'কুপন ' . g4($C['code']); $k = $state($C); $dl = fn($l, $v) => $v === '' ? '' : '<div><dt>' . $l . '</dt><dd>' . $v . '</dd></div>';
-  echo '<p class="crumb"><a href="?p=cards">সব কুপন</a></p><div class="cols"><div class="card"><p>', tag($STATE[$k][0], $STATE[$k][1]), '</p><dl>', $dl('কার্ড নম্বর', $C['card_no'] ? '<b class="no">' . h($C['card_no']) . '</b>' : 'অ্যাক্টিভ হলে পাবে'), $dl('নাম', h($C['holder_name'])), $dl('মোবাইল', phone_link($C['holder_phone'])), $dl('অ্যাক্টিভ হয়েছে', when($C['activated_at'])), $dl('মেয়াদ', $C['expires_at'] ? when($C['expires_at']) . ', ' . $left($C) : ''),
+  echo '<p class="crumb"><a href="?p=cards">সব কুপন</a></p><div class="cols"><div class="card"><p>', tag($STATE[$k][0], $STATE[$k][1]), '</p><dl>', $dl('কার্ড নম্বর', $C['card_no'] ? '<b class="no">' . h($C['card_no']) . '</b>' : 'অ্যাক্টিভ হলে পাবে'), $dl('নাম', h($C['holder_name'])), $dl('মোবাইল', phone_link($C['holder_phone'])), $dl('অ্যাক্টিভ হয়েছে', when($C['activated_at'])), $dl('মেয়াদ', $C['expires_at'] ? when($C['expires_at']) . ', ' . $left($C) : ''), $dl('মেয়াদ বেড়েছে', $C['renewed'] ? bn($C['renewed']) . ' বার, নতুন কুপন অ্যাক্টিভ করায়' : ''), $dl('সর্বোচ্চ চলবে', $k === 'live' ? when(last_day($C['activated_at']), false) . ' পর্যন্ত' : ''),
     $dl('শিট', '<a href="?p=coupons&id=' . $C['batch_id'] . '">' . h($C['batch']) . '</a>, ক্রমিক ' . bn($C['serial'])), $dl('সেলার', $C['shop'] !== null ? '<a href="?p=sellers&id=' . $C['seller_id'] . '">' . h($C['shop']) . '</a>' : ''), '</dl></div><div class="card"><h3>ব্যবস্থা নিন</h3>';
-  if ($C['card_no']) echo form('extend', ['id' => $cid]), input('days', 'আজ থেকে নতুন মেয়াদ (দিন)', '', 'inputmode="numeric" required'), '<button>মেয়াদ বদলান</button></form><hr>';
+  if ($k === 'old') echo '<p>মেয়াদ শেষ। এই কার্ড আর কখনো চালু হবে না, ড্রতেও থাকবে না।</p>';
+  elseif ($C['card_no']) echo form('extend', ['id' => $cid]), input('days', 'আজ থেকে নতুন মেয়াদ (দিন)', '', 'inputmode="numeric" required'), '<button>মেয়াদ বদলান</button></form><hr>';
   echo $C['status'] === 'blocked' ? btn('toggle', ['id' => $cid], 'আবার চালু করুন', '') : btn('toggle', ['id' => $cid], 'এই কুপন বন্ধ করুন', 'danger', $C['card_no'] ? 'বন্ধ করলে এই কার্ড আর ড্রতে থাকবে না। বন্ধ করবেন?' : 'বন্ধ করলে এই কুপন আর অ্যাক্টিভ করা যাবে না। বন্ধ করবেন?'), '</div></div>';
   if ($w = rows('SELECT w.*,d.title dt,d.run_at FROM draw_winners w JOIN draws d ON d.id=w.draw_id WHERE w.coupon_id=? ORDER BY w.id DESC', [$cid])) { echo '<h2>জিতেছে</h2>'; foreach ($w as $x) echo '<a class="card line" href="?p=draws&id=', $x['draw_id'], '"><div><b>', h($x['title']), '</b><small>', h($x['dt']), ', ', when($x['run_at'], false), '</small></div>', tag(bn($x['matches']) . 'টি মিল', 'delivered'), '</a>'; }
   return;
