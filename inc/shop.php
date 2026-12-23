@@ -182,8 +182,20 @@ function pool_sql(): string {
     . (setting('exclude_winners') === '1' ? ' AND NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.coupon_id=c.id)' : '');
 }
 function pool_count(): int { return (int)val('SELECT COUNT(*) ' . pool_sql(), [now()]); }
-// একই ঘরে একই সংখ্যা কয়টি
-function match_count(string $a, string $b): int { return substr_count($a ^ $b, "\0"); }
+// একই ঘরে একই সংখ্যা পরপর একটানা সবচেয়ে বেশি কয়টি। মাঝে একটা না মিললে গোনা আবার শুরু থেকে।
+function match_run(string $a, string $b): int { $x = $a ^ $b; $n = 0; while ($n < 10 && strpos($x, str_repeat("\0", $n + 1)) !== false) $n++; return $n; }
+// কোন ঘরগুলো রং হবে। আগের নিয়মে (এলোমেলো জায়গায় মিলে) যে জিতেছিল তার সব মিলই দেখায়।
+function match_cells(string $card, string $num, int $won): array {
+  $n = match_run($card, $num); $x = $card ^ $num; $at = strpos($x, str_repeat("\0", $n)); $o = [];
+  for ($i = 0; $i < 10; $i++) $o[] = $won > $n ? $x[$i] === "\0" : $i >= $at && $i < $at + $n;
+  return $o;
+}
+// কার্ডের পরপর ঠিক $run টি সংখ্যা রেখে বাকি সব বদলে দেয়; কোথা থেকে শুরু সেটা দৈব
+function number_like(string $card, int $run): string {
+  $at = random_int(0, 10 - $run); $num = $card;
+  for ($p = 0; $p < 10; $p++) if ($p < $at || $p >= $at + $run) { do { $d = (string)random_int($p === 0 ? 1 : 0, 9); } while ($d === $card[$p]); $num[$p] = $d; }
+  return $num;
+}
 // যত মিল আছে তার সমান, না থাকলে ঠিক নিচের নিয়ম। $rules বড় থেকে ছোট সাজানো।
 function rule_for(array $rules, int $m): int { foreach ($rules as $r) if ($m >= $r['matches']) return (int)$r['matches']; return 0; }
 // শতাংশ অনুযায়ী এই ড্রয়ের সর্বোচ্চ মিল; ০ মানে কেউ জিতবে না
@@ -192,18 +204,13 @@ function roll_target(array $rules): int {
   foreach ($rules as $r) { $sum += (int)round($r['chance'] * 1000); if ($x <= $sum) return (int)$r['matches']; }
   return 0;
 }
-// সমান সম্ভাবনায় একটি কার্ড নিয়ে তার সঙ্গে ঠিক $target টি সংখ্যা মেলে এমন নম্বর বানায়,
+// সমান সম্ভাবনায় একটি কার্ড নিয়ে তার সঙ্গে পরপর ঠিক $target টি সংখ্যা মেলে এমন নম্বর বানায়,
 // আর দেখে নেয় অন্য কোনো কার্ড তার চেয়ে বড় পুরস্কারে চলে যায়নি।
 function make_number(array $cards, array $rules, int $target): array {
   $best = null; $end = microtime(true) + 5; $n = count($cards);
   for ($t = 0; $t < 3000 && microtime(true) < $end; $t++) {
-    if ($target) {
-      $card = $cards[random_int(0, $n - 1)]; $pos = range(0, 9);
-      for ($i = 9; $i > 0; $i--) { $j = random_int(0, $i); [$pos[$i], $pos[$j]] = [$pos[$j], $pos[$i]]; }
-      $num = $card;
-      foreach (array_slice($pos, $target) as $p) { do { $d = (string)random_int($p === 0 ? 1 : 0, 9); } while ($d === $card[$p]); $num[$p] = $d; }
-    } else $num = random_digits(10);
-    $max = 0; foreach ($cards as $c) { $m = match_count($c, $num); if ($m > $max) $max = $m; }
+    $num = $target ? number_like($cards[random_int(0, $n - 1)], $target) : random_digits(10);
+    $max = 0; foreach ($cards as $c) { $m = match_run($c, $num); if ($m > $max) $max = $m; }
     if (rule_for($rules, $max) === $target) return [$num, $max];
     if ($best === null || $max < $best[1]) $best = [$num, $max];
   }
@@ -222,7 +229,7 @@ function run_draw(int $id, int $adminId): void {
     [$num, $max] = make_number(array_column($pool, 'card_no'), $rules, $target);
     $by = array_column($rules, null, 'matches');
     foreach ($pool as $c) {
-      $m = match_count($c['card_no'], $num); $r = rule_for($rules, $m); if (!$r) continue;
+      $m = match_run($c['card_no'], $num); $r = rule_for($rules, $m); if (!$r) continue;
       q('INSERT INTO draw_winners (draw_id,coupon_id,user_id,card_no,name,phone,matches,title,prize) VALUES (?,?,?,?,?,?,?,?,?)',
         [$id, $c['id'], $c['user_id'], $c['card_no'], $c['name'], $c['phone'], $m, $by[$r]['title'], $by[$r]['prize']]);
       if ($c['user_id']) notify((int)$c['user_id'], 'অভিনন্দন! আপনি জিতেছেন', $d['title'] . ': ' . $by[$r]['title'] . ($by[$r]['prize'] !== '' ? ', ' . $by[$r]['prize'] : '') . '। কার্ড ' . $c['card_no'], 'draws');

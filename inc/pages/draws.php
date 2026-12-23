@@ -45,7 +45,7 @@ if ($id = (int)get('id')) {
   if ($top !== (int)$d['target']) echo '<p class="flash bad">কার্ড বেশি হওয়ায় কম মিলের পুরস্কার এড়ানো যায়নি, তাই এবার শতাংশ হুবহু মানা যায়নি। পরের ড্রয়ের আগে সবচেয়ে কম মিলের নিয়মটা বাড়ান।</p>';
   echo '<h2>বিজয়ী</h2>', $l ? '' : none('এই ড্রতে কারও নম্বর মেলেনি। সবচেয়ে বেশি মিল ছিল ' . bn($d['best']) . 'টি।');
   foreach ($l as $w) {
-    echo '<div class="card"><p>', tag($w['title'], 'delivered'), ' ', bn($w['matches']), 'টি মিল</p><p class="no">'; for ($i = 0; $i < 10; $i++) echo $w['card_no'][$i] === $d['winning_no'][$i] ? '<b class="hit">' . $w['card_no'][$i] . '</b>' : '<span>' . $w['card_no'][$i] . '</span>';
+    echo '<div class="card"><p>', tag($w['title'], 'delivered'), ' ', bn($w['matches']), 'টি মিল</p><p class="no">'; foreach (match_cells($w['card_no'], $d['winning_no'], (int)$w['matches']) as $i => $hit) echo $hit ? '<b class="hit">' . $w['card_no'][$i] . '</b>' : '<span>' . $w['card_no'][$i] . '</span>';
     echo '</p><p>', h($w['name']), ', <a class="ph" href="tel:', h($w['phone']), '">', h($w['phone']), '</a>', $w['prize'] !== '' ? '<br>' . h($w['prize']) : '', '</p>', btn('given', ['id' => $w['id'], 'draw' => $id], $w['delivered'] ? 'পুরস্কার দেওয়া হয়েছে ✓' : 'পুরস্কার দেওয়া হয়েছে লিখুন', $w['delivered'] ? 'ghost' : ''), '</div>';
   }
   echo '<h2>এই ড্রয়ের নিয়ম</h2><div class="card"><table><tr><th>মিল</th><th>পুরস্কার</th><th>শতাংশ</th></tr>'; foreach ($rules as $r) echo '<tr><td>', bn($r['matches']), '</td><td>', h($r['title']), '</td><td>', bn((float)$r['chance']), '%</td></tr>'; echo '</table></div>';
@@ -65,12 +65,12 @@ if ($v === 'winners') {
 if ($v === 'rules') {
 $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC'); $rest = 100 - array_sum(array_column($rules, 'chance'));
 // স্বাভাবিকভাবেই কতজনের সবচেয়ে কম স্তরের মিল হয়ে যাবে তার হিসাব
-$min = min(array_column($rules, 'matches') ?: [10]); $pr = 0; for ($k = $min; $k <= 10; $k++) { $comb = 1; for ($i = 0; $i < $k; $i++) $comb = $comb * (10 - $i) / ($i + 1); $pr += $comb * 0.1 ** $k * 0.9 ** (10 - $k); }
-echo '<p class="help">মিল মানে কার্ড আর ড্র নম্বরের একই ঘরে একই সংখ্যা। শতাংশ মানে একটা ড্রতে সবচেয়ে বড় পুরস্কার হিসেবে ওই মিল হওয়ার সম্ভাবনা। এখনকার হিসাবে <b>', bn(round($rest, 3)), '%</b> ড্রতে কেউ জিতবে না।</p>';
+$min = min(array_column($rules, 'matches') ?: [10]); $P = array_fill(-1, $min + 1, 0.0); for ($k = $min; $k <= 10; $k++) $P[$k] = $P[$k - 1] + ($k === $min ? 1 : (1 - $P[$k - $min - 1]) * 0.9) * 0.1 ** $min; $pr = $P[10];
+echo '<p class="help"><b>পরপর মিলতে হবে।</b> কার্ড আর ড্র নম্বরের একই জায়গায় একই সংখ্যা, আর সেগুলো একটানা পাশাপাশি। মাঝে একটা না মিললে সেখানেই গোনা শেষ। যেমন ৫ মিল মানে যেকোনো জায়গা থেকে পরপর ৫টি। শতাংশ মানে একটা ড্রতে সবচেয়ে বড় পুরস্কার হিসেবে ওই মিল হওয়ার সম্ভাবনা। এখনকার হিসাবে <b>', bn(round($rest, 3)), '%</b> ড্রতে কেউ জিতবে না।</p>';
 if ($n * $pr > 0.5) echo '<p class="flash bad">এখন ', bn($n), 'টি কার্ড আছে, তাই ', bn($min), ' মিল এমনিতেই প্রায় প্রতি ড্রতে কয়েকজনের হয়ে যাবে। শতাংশ ঠিক রাখতে সবচেয়ে কম মিলের নিয়মটা বাড়ান।</p>';
 echo form('rules', [], 'class="card rules"');
 $rules[] = []; $rules[] = [];
-foreach ($rules as $r) echo '<fieldset>', input('m[]', 'কয়টি মিল', $r['matches'] ?? '', 'inputmode="numeric"'), input('c[]', 'শতাংশ', isset($r['chance']) ? (float)$r['chance'] : '', 'inputmode="decimal"'), input('t[]', 'পুরস্কারের নাম', $r['title'] ?? ''), input('z[]', 'কী দেওয়া হবে', $r['prize'] ?? '', 'placeholder="যেমন: মোটরসাইকেল"'), '</fieldset>';
+foreach ($rules as $r) echo '<fieldset>', input('m[]', 'পরপর কয়টি মিল', $r['matches'] ?? '', 'inputmode="numeric"'), input('c[]', 'শতাংশ', isset($r['chance']) ? (float)$r['chance'] : '', 'inputmode="decimal"'), input('t[]', 'পুরস্কারের নাম', $r['title'] ?? ''), input('z[]', 'কী দেওয়া হবে', $r['prize'] ?? '', 'placeholder="যেমন: মোটরসাইকেল"'), '</fieldset>';
 echo '<small>কোনো নিয়ম মুছতে তার মিল আর নাম ফাঁকা করে সেভ করুন।</small><button>নিয়ম সেভ করুন</button></form>';
   return;
 }

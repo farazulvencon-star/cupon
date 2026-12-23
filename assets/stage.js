@@ -107,9 +107,9 @@ async function show(r) {
   }
   power = .16; mixing(false); say('ড্র নম্বর সম্পূর্ণ'); await wait(1500); B.add('done'); await winners(r);
 }
-function ticket(w, num, delay) {
+function ticket(w, delay) {
   var t = el('div', 'tk'); t.style.animationDelay = delay + 's'; t.appendChild(el('b', '', w.name)); t.appendChild(el('small', '', w.phone)); var e = el('em');
-  w.card.split('').forEach(function (c, i) { e.appendChild(el('i', c === num[i] ? 'hit' : '', c)); }); t.appendChild(e); return t;
+  w.card.split('').forEach(function (c, i) { e.appendChild(el('i', w.hit[i] ? 'hit' : '', c)); }); t.appendChild(e); return t;
 }
 async function winners(r) {
   var box = $('#win'), by = {}, keys = [];
@@ -120,7 +120,7 @@ async function winners(r) {
     var l = by[keys[i]], top = i === keys.length - 1, max = innerWidth < innerHeight ? 4 : 8; box.textContent = ''; say('');
     if (speed === 1) roll(1.5); say(keys[i] + ' পাচ্ছেন…'); await wait(1700); say('');
     box.className = l.length === 1 ? 'one' : l.length > 3 ? 'many' : ''; box.appendChild(el('h2', '', keys[i])); box.appendChild(el('p', '', l[0].prize || ''));
-    var pp = el('div', 'people'); l.slice(0, max).forEach(function (w, k) { pp.appendChild(ticket(w, r.number, .25 + k * .18)); }); if (l.length > max) pp.appendChild(el('span', 'more', 'আরও ' + bn(l.length - max) + ' জন')); box.appendChild(pp);
+    var pp = el('div', 'people'); l.slice(0, max).forEach(function (w, k) { pp.appendChild(ticket(w, .25 + k * .18)); }); if (l.length > max) pp.appendChild(el('span', 'more', 'আরও ' + bn(l.length - max) + ' জন')); box.appendChild(pp);
     fanfare(top); burst(top ? 220 : 70); if (top) { await wait(1400); burst(160); } await wait(top ? 1200 : 4200);
   }
   say('অভিনন্দন! মোট বিজয়ী ' + bn(r.winners.length) + ' জন');
