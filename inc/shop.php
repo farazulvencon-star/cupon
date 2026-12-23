@@ -196,10 +196,15 @@ function number_like(string $card, int $run): string {
 }
 // যত মিল আছে তার সমান, না থাকলে ঠিক নিচের নিয়ম। $rules বড় থেকে ছোট সাজানো।
 function rule_for(array $rules, int $m): int { foreach ($rules as $r) if ($m >= $r['matches']) return (int)$r['matches']; return 0; }
+// নিয়মের সম্ভাবনা, ১০০ কোটির মধ্যে কত। every_n থাকলে "এত ড্রতে একবার", নইলে শতাংশ।
+const ODDS = 1000000000;
+function odds(array $r): int { $n = (int)($r['every_n'] ?? 0); return $n > 0 ? (int)round(ODDS / $n) : (int)round((float)$r['chance'] * ODDS / 100); }
+function pct(float $x): string { return bn(rtrim(rtrim(number_format($x, 7, '.', ''), '0'), '.')) . '%'; }
+function odds_text(array $r): string { $n = (int)($r['every_n'] ?? 0); return $n === 1 ? 'প্রতি ড্রতে' : ($n > 1 ? 'গড়ে ' . bn(number_format($n)) . ' ড্রতে একবার' : pct((float)$r['chance'])); }
 // শতাংশ অনুযায়ী এই ড্রয়ের সর্বোচ্চ মিল; ০ মানে কেউ জিতবে না
 function roll_target(array $rules): int {
-  $x = random_int(1, 100000); $sum = 0;
-  foreach ($rules as $r) { $sum += (int)round($r['chance'] * 1000); if ($x <= $sum) return (int)$r['matches']; }
+  $x = random_int(1, ODDS); $sum = 0;
+  foreach ($rules as $r) { $sum += odds($r); if ($x <= $sum) return (int)$r['matches']; }
   return 0;
 }
 // সমান সম্ভাবনায় একটি কার্ড নিয়ে তার সঙ্গে শুরু থেকে ঠিক $target টি সংখ্যা মেলে এমন নম্বর বানায়,

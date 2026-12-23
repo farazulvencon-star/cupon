@@ -24,3 +24,12 @@ document.querySelectorAll('form.find:not([method=post])').forEach(function (f) {
   b.onclick = function () { f.classList.toggle('fold'); }; f.classList.add('can'); f.insertBefore(b, f.querySelector('button'));
   if (!x.some(function (l) { return l.querySelector('input,select').value; })) f.classList.add('fold');
 });
+// ড্রয়ের নিয়ম: শতাংশ লিখলে কত ড্রতে একবার, আর সংখ্যা লিখলে কত শতাংশ, সঙ্গে সঙ্গে দেখায়
+function eq(f) {
+  var bn = function (s) { return String(s).replace(/\d/g, function (d) { return '০১২৩৪৫৬৭৮৯'[d]; }); };
+  var x = f.querySelector('[name="c[]"]').value.replace(/[০-৯]/g, function (d) { return '০১২৩৪৫৬৭৮৯'.indexOf(d); }).replace(/[%,\s]/g, ''), n = f.querySelector('[name="u[]"]').value === 'n', v = +x, t = '';
+  var com = function (k) { return bn(String(k).replace(/\B(?=(\d{3})+(?!\d))/g, ',')); };
+  if (x !== '' && !isNaN(v)) t = v === 0 ? (n ? '' : 'কখনো হবে না') : n ? (v >= 1 ? '= প্রতি ড্রতে ' + bn((100 / v).toFixed(7).replace(/0+$/, '').replace(/\.$/, '')) + '% সম্ভাবনা' : '') : v >= 100 ? '= প্রতি ড্রতেই হবে' : v > 50 ? '' : '= গড়ে প্রায় ' + com(Math.round(100 / v)) + ' ড্রতে একবার';
+  f.querySelector('.eq').textContent = t;
+}
+document.querySelectorAll('.rules fieldset').forEach(function (f) { eq(f); f.addEventListener('input', function () { eq(f); }); });

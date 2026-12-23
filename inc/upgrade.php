@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 3;
+const SCHEMA = 4;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -10,6 +10,11 @@ function upgrade_db(): void {
   if ($v < 3) {
     try { q('SELECT link FROM banners LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE banners ADD COLUMN link VARCHAR(20) NOT NULL DEFAULT ''"); }
     q("INSERT INTO settings (k,v) VALUES ('schema','3') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 4) { // ড্রয়ের সম্ভাবনা: ছোট দশমিক আর "কত ড্রতে একবার"
+    try { q('SELECT every_n FROM draw_rules LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec('ALTER TABLE draw_rules ADD COLUMN every_n INT UNSIGNED NOT NULL DEFAULT 0'); }
+    if (db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') db()->exec('ALTER TABLE draw_rules MODIFY chance DECIMAL(10,7) NOT NULL DEFAULT 0');
+    q("INSERT INTO settings (k,v) VALUES ('schema','4') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}
