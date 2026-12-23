@@ -110,3 +110,9 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .cpn{display:flex;align-items:center;justify-content:center;gap:9px;background:#fff;border:1.5px dashed var(--line);border-radius:12px;padding:11px;margin-bottom:9px;font-size:19px;letter-spacing:.05em;color:#A594AA;font-variant-numeric:tabular-nums}.cpn b{background:var(--gold);color:var(--ink);border-radius:7px;padding:1px 9px}
 .field .l4{font-size:21px;font-weight:700;letter-spacing:.12em}.field .l4::placeholder{font-size:16px;font-weight:400;letter-spacing:0}
 .btn.clear{background:none;color:#fff;border:1.5px solid rgba(255,255,255,.6)}
+
+/* ---------- কুপন পাতার তিন অপশন, উইনার লিস্ট ---------- */
+.opt{display:flex;align-items:center;width:100%;min-height:104px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}.opt i{flex:none;width:58px;height:58px;border-radius:15px;background:var(--bg);color:var(--plum);display:flex;align-items:center;justify-content:center;margin-right:15px}.opt svg{width:30px;height:30px}
+.opt b{display:block;font-size:20px;line-height:1.35}.opt span span{color:var(--mute)}.opt.first{background:var(--plum);border-color:var(--plum);color:#fff}.opt.first i{background:var(--gold);color:var(--ink)}.opt.first span span{color:rgba(255,255,255,.88)}
+.tag.off{background:#EFEAF1;color:var(--mute)}.tag.gold{background:var(--gold);color:var(--ink)}
+.wins{padding:14px 16px 6px}.wins .balls{margin:5px 0 13px}.wins .row{gap:10px}.wins .cno,.wins span{font-variant-numeric:tabular-nums}.old .wins{padding-top:0}.winr.mine{margin:0 0 10px}
