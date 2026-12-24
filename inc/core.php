@@ -28,6 +28,7 @@ function rows(string $sql, array $a = []): array { return q($sql, $a)->fetchAll(
 function row(string $sql, array $a = []): ?array { return q($sql, $a)->fetch() ?: null; }
 function val(string $sql, array $a = []) { $v = q($sql, $a)->fetchColumn(); return $v === false ? null : $v; }
 function tx(callable $f) {
+  if (db()->inTransaction()) return $f(); // ভেতরের কাজ বাইরেরটার সঙ্গেই সফল বা বাতিল হয়
   db()->beginTransaction();
   try { $r = $f(); db()->commit(); return $r; }
   catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
@@ -76,5 +77,6 @@ function ip(): string { return $_SERVER['REMOTE_ADDR'] ?? '?'; }
 function notify(?int $user, string $title, string $body, string $link = '', ?string $guest = null): void {
   q('INSERT INTO notifications (user_id,guest,title,body,link,created_at) VALUES (?,?,?,?,?,?)', [$user, $user ? null : $guest, $title, $body, $link, now()]);
 }
+const POINT_KIND = ['buy'=>'কেনাকাটা','ref'=>'রেফার','coupon'=>'কুপন নেওয়া','admin'=>'দোকান থেকে'];
 const ORDER_STATUS = ['pending'=>'অপেক্ষমাণ','confirmed'=>'নিশ্চিত','shipped'=>'পাঠানো হয়েছে','delivered'=>'ডেলিভারি হয়েছে','cancelled'=>'বাতিল'];
 const SELLER_STATUS = ['pending'=>'অনুমোদন বাকি','approved'=>'অনুমোদিত','rejected'=>'বাতিল'];

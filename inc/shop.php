@@ -11,7 +11,8 @@ function place_order(?array $user, array $in, ?string $guest = null): array {
   foreach ((array)($in['items'] ?? []) as $id => $n) { $n = (int)$n; if ((int)$id > 0 && $n > 0) $want[(int)$id] = min($n, 99); }
   if (!$want || count($want) > 60) throw new UserError('কার্ট খালি।');
   ksort($want);
-  return tx(function () use ($uid, $guest, $in, $name, $ph, $addr, $want) {
+  $pt = setting('on_points') === '1'; $ref = $pt ? referrer($in['ref'] ?? '', $uid, $ph) : null;
+  return tx(function () use ($uid, $guest, $in, $name, $ph, $addr, $want, $pt, $ref) {
     $items = []; $sub = 0;
     foreach ($want as $id => $n) {
       $p = row('SELECT * FROM products WHERE id=? AND active=1 FOR UPDATE', [$id]);
@@ -20,16 +21,69 @@ function place_order(?array $user, array $in, ?string $guest = null): array {
         if ((int)$p['stock'] < $n) throw new UserError($p['name'] . ': স্টকে আছে ' . bn(max(0, (int)$p['stock'])) . 'টি।');
         q('UPDATE products SET stock=stock-? WHERE id=?', [$n, $id]);
       }
-      $items[] = [$id, trim($p['name'] . ' ' . $p['unit']), (int)$p['price'], $n]; $sub += $p['price'] * $n;
+      $items[] = [$id, trim($p['name'] . ' ' . $p['unit']), (int)$p['price'], $n, $pt ? (int)$p['points'] : 0, $ref ? (int)$p['ref_points'] : 0]; $sub += $p['price'] * $n;
     }
     $min = (int)setting('min_order'); if ($sub < $min) throw new UserError('কমপক্ষে ' . tk($min) . ' টাকার পণ্য নিতে হবে।');
     $fee = (int)setting('delivery_fee');
     if ((int)($in['total'] ?? -1) !== $sub + $fee) throw new UserError('দাম বদলেছে। নতুন দাম দেখে আবার অর্ডার করুন।');
-    q('INSERT INTO orders (user_id,guest,name,phone,addr,subtotal,delivery,total,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [$uid, $guest, $name, $ph, $addr, $sub, $fee, $sub + $fee, now()]);
+    q('INSERT INTO orders (user_id,guest,ref_user_id,name,phone,addr,subtotal,delivery,total,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [$uid, $guest, $ref, $name, $ph, $addr, $sub, $fee, $sub + $fee, now()]);
     $oid = (int)db()->lastInsertId();
-    foreach ($items as $i) q('INSERT INTO order_items (order_id,product_id,name,price,qty) VALUES (?,?,?,?,?)', [$oid, ...$i]);
+    foreach ($items as $i) q('INSERT INTO order_items (order_id,product_id,name,price,qty,points,ref_points) VALUES (?,?,?,?,?,?,?)', [$oid, ...$i]);
     if ($uid || $guest) notify($uid, 'অর্ডার পেয়েছি', 'অর্ডার নম্বর ' . bn($oid) . '। নিশ্চিত হলে জানানো হবে।', 'orders', $guest);
     return ['id' => $oid];
+  });
+}
+/* ---------- পয়েন্ট ---------- */
+// প্রতিটি জমা ও খরচ আলাদা সারি, মোট = যোগফল। ১ পয়েন্ট = ১টি কুপন।
+function point_num($v): int { $n = small_int($v, 'পয়েন্ট'); if ($n > 1000) throw new UserError('একটি পণ্যে সর্বোচ্চ ১০০০ পয়েন্ট দেওয়া যায়।'); return $n; }
+function points_of(string $col, $id): int { return (int)val("SELECT COALESCE(SUM(amount),0) FROM points WHERE $col=?", [$id]); }
+function add_points(?int $uid, ?string $guest, int $n, string $kind, ?int $oid = null, string $note = ''): void {
+  q('INSERT INTO points (user_id,guest,amount,kind,order_id,note,created_at) VALUES (?,?,?,?,?,?,?)', [$uid, $uid ? null : $guest, $n, $kind, $oid, $note, now()]);
+}
+// অর্ডারের পয়েন্ট শুধু "ডেলিভারি হয়েছে" অবস্থায় থাকে; অবস্থা পিছিয়ে দিলে ফেরত যায়, আবার ডেলিভারি করলেও দুইবার জমে না
+function settle_points(array $o, bool $got): void {
+  $s = row('SELECT COALESCE(SUM(points*qty),0) buy,COALESCE(SUM(ref_points*qty),0) ref FROM order_items WHERE order_id=?', [$o['id']]);
+  foreach (['buy' => [$o['user_id'], $o['guest']], 'ref' => [$o['ref_user_id'], null]] as $k => [$uid, $guest]) {
+    if (!$uid && !$guest) continue;
+    $d = ($got ? (int)$s[$k] : 0) - (int)val('SELECT COALESCE(SUM(amount),0) FROM points WHERE order_id=? AND kind=?', [$o['id'], $k]); if (!$d) continue;
+    add_points($uid ? (int)$uid : null, $guest, $d, $k, (int)$o['id']);
+    notify($uid ? (int)$uid : null, $d > 0 ? bn($d) . ' পয়েন্ট পেয়েছেন' : bn(-$d) . ' পয়েন্ট ফেরত গেছে', $k === 'ref' ? ($d > 0 ? 'আপনার রেফারের একটি অর্ডার ডেলিভারি হয়েছে।' : 'আপনার রেফারের একটি অর্ডারের ডেলিভারি বাতিল হয়েছে।') : 'অর্ডার নম্বর ' . bn($o['id']) . ($d > 0 ? ' ডেলিভারি হয়েছে।' : '-এর ডেলিভারি বাতিল হয়েছে।'), 'points', $guest);
+  }
+}
+function ref_code(array $u): string {
+  if ((string)$u['ref_code'] !== '') return $u['ref_code'];
+  for ($i = 0; ; $i++) {
+    $c = substr(random_code(), 0, 6);
+    try { q('UPDATE users SET ref_code=? WHERE id=? AND ref_code IS NULL', [$c, $u['id']]); return (string)val('SELECT ref_code FROM users WHERE id=?', [$u['id']]); }
+    catch (PDOException $e) { if (!dup($e) || $i > 20) throw $e; }
+  }
+}
+function referrer($code, ?int $uid, string $ph): ?int {
+  $c = code_text($code); if ($c === '') return null;
+  $r = row('SELECT id,phone FROM users WHERE ref_code=? AND blocked=0', [$c]);
+  if (!$r) throw new UserError('এই রেফার কোড ঠিক নেই। মিলিয়ে লিখুন, না থাকলে ঘরটা ফাঁকা রাখুন।');
+  if ((int)$r['id'] === $uid || $r['phone'] === $ph) throw new UserError('নিজের রেফার কোড নিজের অর্ডারে দেওয়া যায় না। ঘরটা ফাঁকা রাখুন।');
+  return (int)$r['id'];
+}
+// পয়েন্ট দিয়ে কুপন: নতুন কুপন বানিয়ে সঙ্গে সঙ্গে ওই অ্যাকাউন্টের নাম ও মোবাইলে অ্যাক্টিভ হয়
+function points_to_coupons(array $u, int $n): array {
+  if ($n < 1 || $n > 20) throw new UserError('একবারে ১ থেকে ২০টি কুপন নেওয়া যায়।');
+  return tx(function () use ($u, $n) {
+    row('SELECT id FROM users WHERE id=? FOR UPDATE', [$u['id']]); // একসঙ্গে দুইবার চাপলেও পয়েন্টের বেশি খরচ হয় না
+    if (points_of('user_id', $u['id']) < $n) throw new UserError('আপনার এত পয়েন্ট নেই।');
+    row("SELECT v FROM settings WHERE k='on_points' FOR UPDATE"); // শিটের ক্রমিক যেন না মেলে
+    $b = (int)val("SELECT v FROM settings WHERE k='points_batch'");
+    if (!$b) { q('INSERT INTO coupon_batches (name,qty,created_at) VALUES (?,0,?)', ['পয়েন্টের কুপন', now()]); $b = (int)db()->lastInsertId(); q("INSERT INTO settings (k,v) VALUES ('points_batch',?)", [$b]); }
+    $sl = (int)val('SELECT COALESCE(MAX(serial),0) FROM coupons WHERE batch_id=?', [$b]); $out = [];
+    for ($i = 1; $i <= $n; $i++) {
+      do { $code = random_code(); } while (val('SELECT COUNT(*) FROM coupons WHERE code=?', [$code]));
+      q('INSERT INTO coupons (batch_id,code,serial) VALUES (?,?,?)', [$b, $code, $sl + $i]);
+      $out[] = activate_coupon($u, ['code' => $code, 'name' => $u['name'], 'phone' => $u['phone']], null, true);
+    }
+    q('UPDATE coupon_batches SET qty=? WHERE id=?', [$sl + $n, $b]);
+    add_points((int)$u['id'], null, -$n, 'coupon');
+    notify((int)$u['id'], bn($n) . 'টি নতুন কুপন', bn($n) . ' পয়েন্ট দিয়ে ' . bn($n) . 'টি কার্ড নম্বর পেয়েছেন।', 'mycards');
+    return ['cards' => $out];
   });
 }
 // অ্যাকাউন্ট খুললে বা লগইন করলে এই ফোন থেকে করা আগের অর্ডার ও খবর সেই অ্যাকাউন্টে যায়; কার্ড যায় শুধু একই মোবাইলের হলে
@@ -37,6 +91,7 @@ function claim_guest(int $uid, string $ph, ?string $guest): void {
   if ($guest === null) return;
   tx(function () use ($uid, $ph, $guest) {
     q('UPDATE orders SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
+    q('UPDATE points SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
     q('UPDATE coupons SET user_id=?,guest=NULL WHERE guest=? AND holder_phone=? AND user_id IS NULL', [$uid, $guest, $ph]);
     q('UPDATE notifications SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
   });
@@ -49,7 +104,7 @@ function set_order_status(int $id, string $to): void {
     if ($o['status'] === 'cancelled') throw new UserError('বাতিল হওয়া অর্ডার আবার চালু করা যায় না।');
     if ($to === 'cancelled') foreach (rows('SELECT product_id,qty FROM order_items WHERE order_id=? AND product_id IS NOT NULL', [$id]) as $i)
       q('UPDATE products SET stock=stock+? WHERE id=? AND stock IS NOT NULL', [$i['qty'], $i['product_id']]);
-    q('UPDATE orders SET status=? WHERE id=?', [$to, $id]);
+    q('UPDATE orders SET status=? WHERE id=?', [$to, $id]); settle_points($o, $to === 'delivered');
     if ($o['user_id'] || $o['guest']) notify($o['user_id'] ? (int)$o['user_id'] : null, 'অর্ডার ' . bn($id) . ': ' . ORDER_STATUS[$to], 'আপনার অর্ডারের অবস্থা বদলেছে।', 'orders', $o['guest']);
   });
 }
@@ -170,7 +225,7 @@ function sync_cards(array $in): array {
 // একটি কুপন সারা জীবনে একজনই নিতে পারে: UPDATE-এর শর্তগুলো একসঙ্গে আসা অনুরোধেও শুধু প্রথমজনকে দেয়,
 // আর card_no বসে গেলে কোথাও সেটা মোছা বা অন্য কাউকে দেওয়ার পথ নেই।
 // একই মোবাইল দিয়ে একই কুপন আবার দিলে আগের কার্ড নম্বরটাই ফেরত আসে।
-function activate_coupon(?array $user, array $in, ?string $guest = null): array {
+function activate_coupon(?array $user, array $in, ?string $guest = null, bool $quiet = false): array {
   $code = code_text($in['code'] ?? '');
   if (strlen($code) !== 12) throw new UserError('কুপন নম্বরের ১২টি ঘর পুরো লিখুন।');
   $name = text($in['name'] ?? '', 80, 'আপনার নাম লিখুন।'); $ph = phone($in['phone'] ?? ''); $uid = $user ? (int)$user['id'] : null; if ($uid) $guest = null;
@@ -194,7 +249,7 @@ function activate_coupon(?array $user, array $in, ?string $guest = null): array 
     }
     return [$no, $at, $exp, renew_cards($ph, (int)$c['id'], $at, $exp)];
   });
-  if ($uid || $guest) notify($uid, 'কুপন অ্যাক্টিভ হয়েছে', 'আপনার কার্ড নম্বর ' . $no . ($more ? '। আগের ' . bn(count($more)) . 'টি চালু কার্ডের মেয়াদও বেড়েছে।' : ''), 'coupon', $guest);
+  if (!$quiet && ($uid || $guest)) notify($uid, 'কুপন অ্যাক্টিভ হয়েছে', 'আপনার কার্ড নম্বর ' . $no . ($more ? '। আগের ' . bn(count($more)) . 'টি চালু কার্ডের মেয়াদও বেড়েছে।' : ''), 'coupon', $guest);
   return ['code' => $code, 'card_no' => $no, 'activated_at' => $at, 'expires_at' => $exp, 'renewed' => $more];
 }
 
