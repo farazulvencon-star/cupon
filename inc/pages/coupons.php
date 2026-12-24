@@ -13,7 +13,7 @@ if ($id = (int)get('id')) {
   if ($as === 'csv' || $as === 'print') {
     $l = rows("SELECT c.code,c.serial,s.shop FROM coupons c LEFT JOIN sellers s ON s.id=c.seller_id WHERE c.batch_id=? AND c.status='unused' AND c.serial BETWEEN ? AND ? ORDER BY c.serial", [$id, $lo, $hi]);
     logit(($as === 'csv' ? 'কুপন শিট নামানো: ' : 'কুপন শিট প্রিন্ট: ') . $b['name']);
-    if ($as === 'csv') csv_out('coupons-' . $id, ['ক্রমিক', 'কুপন নম্বর', 'সেলার'], array_map(fn($c) => [$c['serial'], g4($c['code']), $c['shop']], $l));
+    if ($as === 'csv') xlsx_out('coupons-' . $id, 'কুপন শিট: ' . $b['name'], ['ক্রমিক', 'কুপন নম্বর', 'সেলার'], array_map(fn($c) => [$c['serial'], g4($c['code']), $c['shop']], $l));
     while (ob_get_level()) ob_end_clean();
     $c1 = preg_match('/^#[0-9a-f]{6}$/i', setting('color_main')) ? setting('color_main') : '#4A1D52';
     echo '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>', h($b['name']), '</title><link rel="stylesheet" href="../assets/print.css"><script src="../assets/admin.js" defer></script></head><body style="--c:', $c1, '"><p class="noprint"><button type="button" data-print>প্রিন্ট করুন</button> A4 কাগজ, ', bn(count($l)), 'টি অব্যবহৃত কুপন</p>';

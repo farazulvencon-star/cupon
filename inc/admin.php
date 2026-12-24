@@ -88,12 +88,9 @@ function table(array $heads, array $rows, string $empty): string {
   foreach ($rows as $r) { $s .= '<tr>'; foreach (array_values($r) as $i => $c) $s .= '<td data-l="' . h($heads[$i]) . '"' . ($c === '' ? ' class="nil"' : '') . '><div>' . $c . '</div></td>'; $s .= '</tr>'; }
   return $s . '</tbody></table></div>';
 }
-function csv_out(string $file, array $heads, iterable $rows): never {
-  while (ob_get_level()) ob_end_clean();
-  header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="' . $file . '-' . date('Y-m-d') . '.csv"');
-  $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF"); fputcsv($o, $heads, ',', '"', '');
-  // = + - @ দিয়ে শুরু হলে Excel সূত্র ভেবে চালায়, তাই আগে ' বসে
-  foreach ($rows as $r) fputcsv($o, array_map(fn($x) => preg_match('/^\s*[=+\-@]/', (string)$x) ? "'" . $x : (string)$x, $r), ',', '"', ''); exit;
+function xlsx_out(string $file, string $title, array $heads, iterable $rows): never {
+  require_once __DIR__ . '/xlsx.php'; @ini_set('memory_limit', '512M'); $x = xlsx_build($title, $heads, $rows); while (ob_get_level()) ob_end_clean();
+  header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); header('Content-Disposition: attachment; filename="' . $file . '-' . date('Y-m-d') . '.xlsx"'); header('Content-Length: ' . strlen($x)); echo $x; exit;
 }
 function phone_link(string $p): string { return $p === '' ? '' : '<a class="ph" href="tel:' . h($p) . '">' . h($p) . '</a>'; }
 // তারিখের সীমা: [শর্ত, মান]
