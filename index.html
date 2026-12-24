@@ -9,6 +9,55 @@
 <link rel="stylesheet" href="assets/app/style.css"><link rel="stylesheet" href="assets/app/banner.css">
 </head>
 <body>
+<div id="splash" role="img" aria-label="Lucky">
+<style>
+#splash{position:fixed;inset:0;z-index:999;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+#splash svg{width:min(78vw,52vh,420px);height:auto;overflow:visible;position:relative}
+#splash i{position:absolute;left:50%;top:50%;width:150vmax;height:150vmax;margin:-75vmax;border-radius:50%;background:#D80100;transform:scale(0)}
+#splash .dt{position:absolute;left:0;right:0;top:calc(50% + min(31vw,21vh,168px));display:flex;justify-content:center;gap:10px;opacity:0;animation:sIn .3s 2.7s forwards}
+#splash .dt b{width:9px;height:9px;border-radius:50%;background:#D80100;animation:sDot 1s infinite}#splash .dt b:nth-child(2){animation-delay:.15s}#splash .dt b:nth-child(3){animation-delay:.3s}
+#splash g,#splash rect,#splash path{transform-box:view-box;transform-origin:50% 50%}
+#splash .tile{animation:sPop .62s cubic-bezier(.2,.9,.3,1) both,sHit .42s 1.18s ease-out,sBreath 1.8s 2.6s ease-in-out infinite}
+#splash .pen{stroke-dasharray:1;stroke-dashoffset:1;animation:sPen .55s .36s cubic-bezier(.6,.05,.3,1) forwards}
+#splash .tick{animation:sTick .42s .8s cubic-bezier(.5,0,.9,.6) both}
+#splash .ring{opacity:0;animation:sRing .75s 1.18s ease-out}#splash .r2{animation-delay:1.3s}
+#splash .bits rect{opacity:0;animation:sBit .95s 1.17s cubic-bezier(.12,.75,.35,1)}
+#splash .shine{transform:translateX(-1500px);animation:sShine .7s 1.55s ease-in-out forwards}
+#splash.out{animation:sOut .28s .36s ease-in forwards;pointer-events:none}#splash.out i{animation:sFill .4s cubic-bezier(.5,0,.6,1) forwards}#splash.out svg{animation:sZoom .62s cubic-bezier(.5,0,.7,.4) forwards}#splash.out .dt{display:none}
+@keyframes sPop{0%{transform:scale(0) rotate(-35deg)}60%{transform:scale(1.1) rotate(5deg)}80%{transform:scale(.96) rotate(-2deg)}100%{transform:none}}
+@keyframes sPen{to{stroke-dashoffset:0}}
+@keyframes sTick{0%{transform:translate(560px,-900px) rotate(70deg) scale(1.5);opacity:0}25%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes sHit{0%{transform:none}30%{transform:scale(.9) rotate(-3deg)}65%{transform:scale(1.05) rotate(1deg)}100%{transform:none}}
+@keyframes sBreath{50%{transform:scale(1.035)}}
+@keyframes sRing{0%{opacity:.55;transform:scale(1)}100%{opacity:0;transform:scale(1.55)}}
+@keyframes sBit{0%{opacity:0;transform:scale(.4)}18%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translate(var(--x),calc(var(--y) + 130px)) rotate(var(--r)) scale(1)}}
+@keyframes sShine{to{transform:translateX(1500px)}}
+@keyframes sIn{to{opacity:1}}@keyframes sDot{0%,60%,100%{transform:none}30%{transform:translateY(-8px)}}
+@keyframes sFill{to{transform:scale(1)}}@keyframes sZoom{to{transform:scale(1.5)}}@keyframes sOut{to{opacity:0}}
+@media(prefers-reduced-motion:reduce){#splash *{animation:none!important}#splash .pen{stroke-dashoffset:0}#splash .dt{display:none}}
+</style>
+<i></i>
+<svg viewBox="160 160 1612 1612" aria-hidden="true">
+<defs><clipPath id="sT"><rect x="320" y="320" width="1292" height="1292" rx="290"/></clipPath><mask id="sM" maskUnits="userSpaceOnUse" x="600" y="500" width="700" height="950"><path class="pen" pathLength="1" d="M740 655H955L812 1258H1240" fill="none" stroke="#fff" stroke-width="300" stroke-linejoin="round"/></mask><linearGradient id="sG"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+<g fill="none" stroke="#D80100" stroke-width="26"><rect class="ring" x="320" y="320" width="1292" height="1292" rx="290"/><rect class="ring r2" x="320" y="320" width="1292" height="1292" rx="290"/></g>
+<g class="bits"><rect x="912" y="930" width="108" height="72" rx="6" fill="#D80100" style="--x:942px;--y:-40px;--r:-326deg"/><rect x="912" y="930" width="108" height="72" rx="6" fill="#151313" style="--x:874px;--y:309px;--r:119deg"/><rect x="921" y="930" width="90" height="72" rx="6" fill="#FFB81C" style="--x:831px;--y:405px;--r:-154deg"/><rect x="912" y="930" width="108" height="72" rx="6" fill="#D80100" style="--x:792px;--y:647px;--r:-172deg"/><rect x="930" y="944" width="72" height="44" rx="6" fill="#FFB81C" style="--x:504px;--y:942px;--r:-350deg"/><rect x="930" y="944" width="72" height="44" rx="6" fill="#151313" style="--x:132px;--y:903px;--r:29deg"/><rect x="921" y="930" width="90" height="72" rx="6" fill="#D80100" style="--x:81px;--y:930px;--r:-295deg"/><rect x="921" y="930" width="90" height="72" rx="6" fill="#151313" style="--x:-301px;--y:1042px;--r:160deg"/><rect x="912" y="930" width="108" height="72" rx="6" fill="#FFB81C" style="--x:-578px;--y:892px;--r:108deg"/><rect x="921" y="944" width="90" height="44" rx="6" fill="#D80100" style="--x:-755px;--y:691px;--r:199deg"/><rect x="930" y="930" width="72" height="72" rx="36" fill="#FFB81C" style="--x:-917px;--y:409px;--r:315deg"/><rect x="921" y="944" width="90" height="44" rx="6" fill="#151313" style="--x:-906px;--y:177px;--r:-49deg"/><rect x="930" y="930" width="72" height="72" rx="36" fill="#D80100" style="--x:-981px;--y:-55px;--r:124deg"/><rect x="930" y="944" width="72" height="44" rx="6" fill="#151313" style="--x:-1087px;--y:-268px;--r:31deg"/><rect x="912" y="944" width="108" height="44" rx="6" fill="#FFB81C" style="--x:-1002px;--y:-437px;--r:-52deg"/><rect x="912" y="944" width="108" height="44" rx="6" fill="#D80100" style="--x:-721px;--y:-793px;--r:-330deg"/><rect x="921" y="930" width="90" height="72" rx="6" fill="#FFB81C" style="--x:-500px;--y:-1061px;--r:-338deg"/><rect x="912" y="944" width="108" height="44" rx="6" fill="#151313" style="--x:-201px;--y:-968px;--r:-109deg"/><rect x="921" y="930" width="90" height="72" rx="6" fill="#D80100" style="--x:61px;--y:-1155px;--r:72deg"/><rect x="921" y="930" width="90" height="72" rx="6" fill="#151313" style="--x:241px;--y:-1049px;--r:-177deg"/><rect x="930" y="944" width="72" height="44" rx="6" fill="#FFB81C" style="--x:520px;--y:-779px;--r:0deg"/><rect x="930" y="944" width="72" height="44" rx="6" fill="#D80100" style="--x:809px;--y:-659px;--r:11deg"/><rect x="921" y="944" width="90" height="44" rx="6" fill="#FFB81C" style="--x:1008px;--y:-565px;--r:323deg"/><rect x="921" y="930" width="90" height="72" rx="6" fill="#151313" style="--x:964px;--y:-279px;--r:-246deg"/></g>
+<g class="tile"><rect x="320" y="320" width="1292" height="1292" rx="290" fill="#D80100"/><path mask="url(#sM)" fill="#fff" d="M809 614H994L949 783H1050L946 1170H1193L1146 1345H720L766 1158 890 696H785z"/><path class="tick" fill="#fff" d="M1051 580H1131L1088 738H1009z"/><g clip-path="url(#sT)"><path class="shine" fill="url(#sG)" d="M880 300H1240L1040 1640H680z"/></g></g>
+</svg>
+<div class="dt"><b></b><b></b><b></b></div>
+<script>
+// শুরুর এনিমেশন: অ্যাপ খুললে একবার চলে। একই বারে পাতা নতুন হলে আর দেখায় না। অ্যাপ তৈরি না হওয়া পর্যন্ত থাকে, তবে সর্বোচ্চ ৯ সেকেন্ড
+(function () {
+  var s = document.getElementById('splash'), seen = 0, calm = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches, t0 = 0, done = 0;
+  try { seen = sessionStorage.getItem('splash'); sessionStorage.setItem('splash', 1); } catch (e) {}
+  if (seen) return s.remove();
+  function end() { if (done) return; done = 1; clearInterval(iv); s.className = 'out'; setTimeout(function () { s.remove(); }, 680); }
+  function ready() { var a = document.getElementById('app'); return a && a.firstElementChild && !a.querySelector('.wait'); }
+  requestAnimationFrame(function () { t0 = Date.now(); });
+  var iv = setInterval(function () { var d = t0 ? Date.now() - t0 : 0; if (d > (calm ? 700 : 2350) && ready() || d > 9000) end(); }, 60);
+  s.addEventListener('click', function () { if (ready()) end(); }); // চাপ দিলে আগেই সরে যায়
+})();
+</script>
+</div>
 <div id="app"><div class="wait"><img class="wm" src="assets/brand/logo.png" alt=""></div></div>
 <script src="assets/app/art.js"></script><script src="assets/app/api.js"></script>
 <script src="assets/app/app.js"></script>
