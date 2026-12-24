@@ -80,9 +80,9 @@ function share(id) {
 }
 function offers() { return D.boot.offers || []; }
 function rechs() { return D.me.recharges || []; }
-var OPS = { gp: ['গ্রামীণফোন', '#0A7CC4', 'GP'], bl: ['বাংলালিংক', '#E8590C', 'BL'], airtel: ['এয়ারটেল', '#C2185B', 'AT'], robi: ['রবি', '#C62828', 'RO'], tt: ['টেলিটক', '#2E7D32', 'TT'] };
-// সিমের লোগো প্যানেল থেকে আপলোড করা থাকলে সেটা, নইলে রঙিন অক্ষর
-function opIcon(k) { var f = (D.boot.op_logos || {})[k], o = OPS[k]; return f ? '<i class="opi pic"><img src="' + SERVER + 'media.php?f=' + esc(f) + '" alt=""></i>' : o ? '<i class="opi" style="background:' + o[1] + '">' + o[2] + '</i>' : '<i class="opi all">' + I.mob + '</i>'; }
+var OPS = { gp: ['গ্রামীণফোন'], bl: ['বাংলালিংক'], airtel: ['এয়ারটেল'], robi: ['রবি'], tt: ['টেলিটক'] };
+// সিমের লোগো: প্যানেল থেকে আপলোড করা থাকলে সেটা, নইলে অ্যাপের সঙ্গে দেওয়াটা
+function opIcon(k) { var f = (D.boot.op_logos || {})[k]; return OPS[k] ? '<i class="opi pic"><img src="' + SERVER + (f ? 'media.php?f=' + esc(f) : 'assets/app/op/' + k + '.png') + '" alt=""></i>' : '<i class="opi all">' + I.mob + '</i>'; }
 // নামে শুধু সংখ্যা লিখলে "৫০০ টাকা রিচার্জ" দেখায়
 function ofrName(o) { return /^[0-9০-৯]+$/.test(o.title) ? bn(o.title) + ' টাকা রিচার্জ' : o.title; }
 function isSeller() { return D.me.sellers.some(function (s) { return s.ledger; }); }
