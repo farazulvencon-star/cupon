@@ -40,3 +40,14 @@ document.querySelectorAll('.plan').forEach(function (f) {
   }
   up(); f.addEventListener('input', up);
 });
+// ব্যানার: তালিকায় আসল চেহারা, আর এডিট করার সময় সঙ্গে সঙ্গে বদল
+document.querySelectorAll('.bshow').forEach(function (e) { e.innerHTML = bannerHtml(JSON.parse(e.dataset.b), '../'); });
+document.querySelectorAll('.bform').forEach(function (f) {
+  var url = '', up = function () {
+    var v = function (n) { return f.querySelector('[name=' + n + ']'); }, p = f.querySelector('.bprev'), file = v('image').files[0], no = v('noimg');
+    if (url) URL.revokeObjectURL(url); url = '';
+    p.innerHTML = bannerHtml({ title: v('title').value || 'বড় লেখা এখানে', sub: v('sub').value, color: v('color').value, art: v('art').value, image: file || no && no.checked ? '' : f.dataset.image }, '../');
+    if (file) { url = URL.createObjectURL(file); p.innerHTML = '<img alt="">'; p.firstChild.src = url; }
+  };
+  up(); f.addEventListener('input', up); f.addEventListener('change', up);
+});

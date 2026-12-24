@@ -32,12 +32,6 @@ var MON = 'জানুয়ারি ফেব্রুয়ারি মা�
 function day(t) { var p = String(t).slice(0, 10).split('-'); return bn(+p[2]) + ' ' + MON[p[1] - 1] + ' ' + bn(p[0]); }
 
 /* ছবি না থাকলে আঁকা প্যাকেট */
-function one(k, a, b) {
-  if (k === 'pouch') return '<path d="M-30-42h60l-3 8 5 70 -2 8h-60l-2-8 5-70z" fill="' + a + '"/><path d="M-27-34h54" stroke="#fff" stroke-opacity=".5" stroke-width="2"/><circle cy="2" r="19" fill="' + b + '"/><path d="M-16 32h32" stroke="#fff" stroke-width="4" stroke-linecap="round"/>';
-  if (k === 'bottle') return '<rect x="-8" y="-52" width="16" height="13" rx="3" fill="' + b + '"/><path d="M-9-38H9c0 10 14 12 14 27v45c0 6-4 10-10 10h-26c-6 0-10-4-10-10v-45c0-15 14-17 14-27z" fill="' + a + '"/><rect x="-23" y="-4" width="46" height="29" fill="' + b + '"/><path d="M-12 7h24M-8 15H8" stroke="' + a + '" stroke-width="3.5" stroke-linecap="round"/>';
-  if (k === 'jar') return '<rect x="-25" y="-42" width="50" height="16" rx="4" fill="#3B2340"/><rect x="-30" y="-27" width="60" height="71" rx="10" fill="' + a + '"/><rect x="-30" y="-9" width="60" height="34" fill="' + b + '"/><path d="M-14 3h28M-9 13H9" stroke="' + a + '" stroke-width="4" stroke-linecap="round"/>';
-  return '<path d="M-44-12l12-12h76l-12 12z" fill="' + b + '"/><path d="M32-12l12-12v38l-12 14z" fill="#3B2340" fill-opacity=".45"/><rect x="-44" y="-12" width="76" height="40" fill="' + a + '"/><path d="M-32 3H8M-32 14h24" stroke="' + b + '" stroke-width="5" stroke-linecap="round"/>';
-}
 function art(p) {
   if (p.image) return '<img src="' + SERVER + 'media.php?f=' + esc(p.image) + '" alt="" loading="lazy">';
   var a = /^(pouch|bottle|jar|box|bundle),(#[0-9A-F]{6}),(#[0-9A-F]{6})$/i.exec(p.art) || [0, 'box', '#8A7391', '#EDE5EF'];
@@ -167,7 +161,7 @@ var V = {
     var c = [{ id: 0, name: 'সব' }].concat(D.boot.categories);
     return head((set('logo') ? '<img class="lg" src="' + SERVER + 'media.php?f=' + esc(set('logo')) + '" alt="">' : '') + esc(set('shop_name'))) + '<main><div class="search">' + I.find + '<input id="q" type="search" placeholder="কী কিনতে চান?" aria-label="প্রোডাক্ট খুঁজুন" value="' + esc(S.q) + '"></div>'
       + (set('notice') ? '<p class="demo" style="margin-top:0">' + esc(set('notice')) + '</p>' : '')
-      + (D.boot.banners.length ? '<div class="banners">' + D.boot.banners.map(function (b) { var i = '<img src="' + SERVER + 'media.php?f=' + esc(b.image) + '" alt="' + esc(b.title) + '">'; return b.link ? '<button data-link="' + esc(b.link) + '">' + i + '</button>' : i; }).join('') + '</div>' : '')
+      + (D.boot.banners.length ? '<div class="banners">' + D.boot.banners.map(function (b) { var i = bannerHtml(b, SERVER); return b.link ? '<button data-link="' + esc(b.link) + '">' + i + '</button>' : i; }).join('') + '</div>' : '')
       + (myWins().some(function (d) { return Store.get('winseen', []).indexOf(d.id) < 0; }) ? '<button class="box sell won" data-go="draws">' + I.gift + '<span><b>অভিনন্দন! আপনার কার্ড জিতেছে</b><br>ফল দেখতে চাপুন</span></button>' : '')
       + (on('coupon') ? '<button class="pcard" data-go="add"><b>' + esc(set('coupon_title')) + '</b><p>' + esc(set('coupon_text')) + '</p><span class="strip">' + esc(set('coupon_btn') || 'কুপন অ্যাক্টিভ করুন') + '</span></button>' : '')
       + '<div class="chips">' + c.map(function (x) { return '<button data-cat="' + x.id + '"' + (S.cat === x.id ? ' class="on"' : '') + '>' + esc(x.name) + '</button>'; }).join('') + '</div><div id="list">' + cards(filtered()) + '</div>'

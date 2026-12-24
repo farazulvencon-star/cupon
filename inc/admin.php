@@ -7,7 +7,7 @@ session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, '
 session_start();
 header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
-header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 
 function csrf(): string { return $_SESSION['csrf'] ??= bin2hex(random_bytes(20)); }
 function check_csrf(): void { if (!hash_equals(csrf(), (string)($_POST['csrf'] ?? ''))) throw new UserError('পাতাটা পুরোনো হয়ে গেছে। আবার চেষ্টা করুন।'); }
@@ -112,7 +112,7 @@ const NEXT = ['pending' => ['confirmed', 'নিশ্চিত করুন'], 
 function balls(string $no): string { $s = '<span class="balls" aria-label="' . h($no) . '">'; foreach (str_split($no) as $c) $s .= '<i class="d' . $c . '">' . $c . '</i>'; return $s . '</span>'; }
 function logo_html(): string { return setting('logo') !== '' ? '<img class="logo" src="../media.php?f=' . h(setting('logo')) . '" alt="">' : ''; }
 function page_top(string $title, string $on = ''): string {
-  $s = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . h($title) . '</title><meta name="theme-color" content="#0274B3">' . (setting('logo') !== '' ? '<link rel="icon" href="../media.php?f=' . h(setting('logo')) . '">' : '') . '<link rel="stylesheet" href="../assets/admin.css"><script src="../assets/admin.js" defer></script></head><body' . ($on !== '' && ($_COOKIE['navoff'] ?? '') === '1' ? ' class="navoff"' : '') . '>';
+  $s = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . h($title) . '</title><meta name="theme-color" content="#0274B3">' . (setting('logo') !== '' ? '<link rel="icon" href="../media.php?f=' . h(setting('logo')) . '">' : '') . '<link rel="stylesheet" href="../assets/admin.css"><link rel="stylesheet" href="../assets/app/banner.css"><script src="../assets/app/art.js" defer></script><script src="../assets/admin.js" defer></script></head><body' . ($on !== '' && ($_COOKIE['navoff'] ?? '') === '1' ? ' class="navoff"' : '') . '>';
   if ($on === '') return $s . '<main class="solo">' . logo_html();
   $wait = ['orders' => (int)val("SELECT COUNT(*) FROM orders WHERE status='pending'"), 'sellers' => (int)val("SELECT COUNT(*) FROM sellers WHERE status='pending'")];
   $s .= '<header class="bar"><button class="burger" type="button" aria-label="মেনু দেখান বা লুকান" aria-controls="side"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg></button><b>' . h($title) . '</b><a href="../" target="_blank">অ্যাপ দেখুন</a></header><nav class="side" id="side"><div class="brand">' . logo_html() . '<b>' . h(setting('shop_name')) . '</b></div>';

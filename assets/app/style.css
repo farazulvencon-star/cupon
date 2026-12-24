@@ -77,7 +77,7 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .note{display:block;width:100%;text-align:left;overflow-wrap:anywhere}.note.new{border-color:var(--gold);background:#FFF9EA}
 .pic img{width:100%;height:100%;object-fit:cover;display:block}
 .banners{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px 16px;padding:0 16px;scroll-padding:16px}.banners::-webkit-scrollbar{display:none}
-.banners img{flex:0 0 100%;width:100%;aspect-ratio:3/1;object-fit:cover;border-radius:14px;margin-right:10px;scroll-snap-align:start;background:#fff}
+.banners>*{flex:0 0 90%;width:90%;margin-right:10px;scroll-snap-align:start}.banners>:only-child{flex-basis:100%;width:100%;margin:0}.banners img{aspect-ratio:5/2;object-fit:cover;border-radius:14px;background:#fff;display:block}.banners button img{width:100%}
 .pt{margin:0;font-size:24px}.desc{white-space:pre-line}.deliv{margin-top:12px;color:var(--ok);font-weight:600}
 .cno{font-size:21px;line-height:1.7;letter-spacing:.04em;font-variant-numeric:tabular-nums;-webkit-user-select:text;user-select:text}.cno i{font-style:normal;background:var(--gold);border-radius:4px;padding:0 2px}
 .rule{display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.rule strong{font-size:25px;width:46px;color:var(--plum)}.rule+p{padding-top:9px}
@@ -87,7 +87,7 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .won{border:2px solid var(--gold);background:#FFF9EA;margin:0 0 16px}
 .due{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.led{padding:9px 0;border-bottom:1px solid var(--line)}.led:last-child{border:0}.led b{white-space:nowrap;margin-left:12px}
 .sums{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}.sums div{background:#fff;padding:13px 15px}.sums span{display:block;color:var(--mute);font-size:15px}.sums b{font-size:21px}.sums .big{grid-column:1/-1}.sums .big b{font-size:29px;color:var(--bad)}
-.banners button{flex:0 0 100%;margin-right:10px;scroll-snap-align:start;border-radius:14px}.banners button img{margin:0;display:block}
+.banners button{border-radius:14px;text-align:left}
 
 /* ---------- লাকি ড্র ---------- */
 .my .mc{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.14);border-radius:10px;padding:9px 13px;margin-top:9px;font-size:21px;font-weight:700;letter-spacing:.05em;font-variant-numeric:tabular-nums}.my .mc small{font-size:14px;font-weight:500;letter-spacing:0}.my b{max-width:none}
@@ -120,3 +120,4 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .how li b.in{display:inline}.ex p.mute{margin-top:2px;font-weight:400}
 #code,#last4{text-transform:uppercase}#code::placeholder,#last4::placeholder{text-transform:none}
 .raf .plan{padding:13px 16px;border-bottom:1px solid var(--line)}.raf .plan p{margin-top:9px;gap:10px}.raf .plan .tag{flex:none}
+

@@ -1,0 +1,2 @@
+.tban{display:flex;align-items:center;gap:8px;aspect-ratio:5/2;border-radius:14px;padding:0 12px 0 18px;color:#fff;overflow:hidden;container-type:inline-size}.tban.dark{color:#2B1230}
+.tban .tx{flex:1;min-width:0}.tban b{display:block;font-size:clamp(19px,6.6cqw,34px);line-height:1.25;font-weight:750;overflow-wrap:anywhere}.tban .tx span{display:block;margin-top:5px;font-size:clamp(14px,4.4cqw,20px);line-height:1.35;overflow-wrap:anywhere}.tban svg{flex:none;height:88%;width:auto;max-width:36%}

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 7;
+const SCHEMA = 8;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -29,6 +29,20 @@ function upgrade_db(): void {
   if ($v < 7) { // প্রতিটি র‍্যাফেলের ছক
     db()->exec('CREATE TABLE IF NOT EXISTS raffle_plans ( base VARCHAR(120) NOT NULL PRIMARY KEY, total SMALLINT UNSIGNED NOT NULL, wins TEXT NOT NULL ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
     q("INSERT INTO settings (k,v) VALUES ('schema','7') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 8) { // ছবি ছাড়া শুধু লেখা দিয়ে ব্যানার; আগে কোনো ব্যানার না থাকলে কয়েকটা তৈরি ব্যানার
+    foreach (["sub VARCHAR(160) NOT NULL DEFAULT ''", "color VARCHAR(7) NOT NULL DEFAULT '#4A1D52'", "art VARCHAR(10) NOT NULL DEFAULT ''"] as $c)
+      try { q('SELECT ' . strtok($c, ' ') . ' FROM banners LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE banners ADD COLUMN $c"); }
+    tx(function () {
+      $ok = fn(string $t, int $id, string $l) => val("SELECT COUNT(*) FROM $t WHERE id=?", [$id]) ? $l : '';
+      if (!val('SELECT COUNT(*) FROM banners')) foreach ([
+        ['লাকি ড্রতে অংশ নিন', 'কুপন অ্যাক্টিভ করলেই কার্ড নম্বর পাবেন', '#0B6E5F', 'gift', 'draws'],
+        ['মাসিক কম্বো প্যাক', 'সারা মাসের দরকারি পণ্য একসঙ্গে', '#FFC94D', 'combo', $ok('products', 1, 'pro:1')],
+        ['রান্নাঘরের বাজার', 'মসলা, তেল আর চা পাতা ঘরে বসেই অর্ডার করুন', '#B8321F', 'kitchen', $ok('categories', 3, 'cat:3')],
+        ['পণ্য হাতে পেয়ে টাকা দিন', 'সব অর্ডারে ক্যাশ অন ডেলিভারি', '#1F4F9C', 'cash', ''],
+      ] as $i => $b) q('INSERT INTO banners (title,sub,color,art,link,image,sort) VALUES (?,?,?,?,?,?,?)', [...$b, '', ($i + 1) * 10]);
+      q("INSERT INTO settings (k,v) VALUES ('schema','8') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+    });
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}
