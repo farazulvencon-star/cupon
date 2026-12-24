@@ -30,6 +30,7 @@ try {
   if ($post) try {
     check_csrf(); $do = post('do');
     if ($do === 'demo') $out(stage_demo());
+    register_shutdown_function(function () { try { if (db()->inTransaction()) db()->rollBack(); bump(); } catch (Throwable $e) { error_log((string)$e); } }); // কাজ শেষ হওয়ার পর খোলা অ্যাপগুলোকে জানায়
     if (!$d) throw new UserError('ড্র পাওয়া যায়নি।');
     if ($do === 'run') { run_draw($id, (int)$me['id']); logit('ড্র সম্পন্ন: ' . $d['title']); $out(stage_result($id)); }
     if ($do === 'next') { // একই নামে পরের ড্র: "মেগা ড্র" -> "মেগা ড্র (২)"

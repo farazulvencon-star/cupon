@@ -80,6 +80,8 @@ function throttle_hit(string $key): void {
 }
 function throttle(string $key, int $max, int $min): void { throttle_check($key, $max, $min); throttle_hit($key); }
 function ip(): string { return $_SERVER['REMOTE_ADDR'] ?? '?'; }
+// প্যানেলে বা অর্ডারে কিছু বদলালে নতুন চিহ্ন বসে; খোলা অ্যাপগুলো এটা দেখে নিজে নিজে নতুন তথ্য আনে
+function bump(): void { q("INSERT INTO settings (k,v) VALUES ('rev',?) ON DUPLICATE KEY UPDATE v=VALUES(v)", [bin2hex(random_bytes(5))]); }
 // $user ও $guest দুটোই ফাঁকা থাকলে সবার জন্য। $guest = অ্যাকাউন্ট ছাড়া ফোনের গোপন চাবির হ্যাশ।
 function notify(?int $user, string $title, string $body, string $link = '', ?string $guest = null): void {
   q('INSERT INTO notifications (user_id,guest,title,body,link,created_at) VALUES (?,?,?,?,?,?)', [$user, $user ? null : $guest, $title, $body, $link, now()]);

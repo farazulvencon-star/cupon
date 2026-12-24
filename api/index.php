@@ -27,10 +27,15 @@ function need(string $k): void { if (setting($k) !== '1' || setting('app_off') =
 function ints(array $r, array $keys): array { foreach ($keys as $k) if ($r[$k] !== null) $r[$k] = (int)$r[$k]; return $r; }
 
 function shown(array $r, bool $won): array { [$r['title'], $r['prize']] = prize_label($r['title'], $r['prize'], $r['matches'], $won); return $r; }
+// তথ্যের চিহ্ন: প্যানেলের বদল, আর যে ড্রয়ের ফল অ্যাপে দেখানোর সময় হয়েছে
+function rev(): string { return setting('rev') . '-' . val("SELECT MAX(run_at) FROM draws WHERE status='done' AND run_at<=?", [date('Y-m-d H:i:s', time() - DRAW_DELAY)]); }
+// অ্যাপের কোডের চিহ্ন: নতুন আপডেট এলে বদলায়
+function app_ver(): string { $r = dirname(__DIR__); $h = ''; foreach (['index.html', 'assets/app/app.js', 'assets/app/api.js', 'assets/app/art.js', 'assets/app/style.css', 'assets/app/banner.css'] as $f) $h .= @md5_file("$r/$f"); return substr(md5($h), 0, 12); }
 function boot(): array {
   $s = settings();
+  $rev = rev(); // আগে নেওয়া, যাতে মাঝপথে বদলালে অ্যাপ আবার আনে
   return [
-    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','on_recharge','bkash_number','bkash_how','recharge_note','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners'])),
+    'rev' => $rev, 'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','on_recharge','bkash_number','bkash_how','recharge_note','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners'])),
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
     'banners' => rows('SELECT title,sub,color,art,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock','points','ref_points']),
@@ -76,9 +81,11 @@ function my_orders(string $col, $id): array {
   return $orders;
 }
 // নিজের খবর আর সবাইকে পাঠানো খবর একসঙ্গে
+function notes_where(string $col): string { return "($col=? OR (user_id IS NULL AND guest IS NULL AND created_at>=?)) AND (link<>'draws' OR created_at<=?)"; }
+function notes_args($id, string $since): array { return [$id, $since, date('Y-m-d H:i:s', time() - DRAW_DELAY)]; }
 function my_notes(string $col, $id, string $since): array {
   $fix = function ($n) { if ($n['link'] === 'draws') $n['body'] = preg_replace([nukta('/: ' . RANK . ', /iu'), nukta('/: ' . RANK . '(?=।)/iu')], [': ', ''], nukta($n['body'])); return ints($n, ['id']); }; // আগে পাঠানো খবরেও ক্রম দেখায় না
-  return array_map($fix, rows("SELECT id,title,body,link,created_at FROM notifications WHERE ($col=? OR (user_id IS NULL AND guest IS NULL AND created_at>=?)) AND (link<>'draws' OR created_at<=?) ORDER BY id DESC LIMIT 50", [$id, $since, date('Y-m-d H:i:s', time() - DRAW_DELAY)]));
+  return array_map($fix, rows("SELECT id,title,body,link,created_at FROM notifications WHERE " . notes_where($col) . ' ORDER BY id DESC LIMIT 50', notes_args($id, $since)));
 }
 function my_recharges(string $col, $id): array {
   return array_map(fn($r) => ['id' => (int)$r['id'], 'state' => $r['status'], 'status' => RECHARGE_STATUS[$r['status']] ?? $r['status'], 'op' => $r['operator'], 'operator' => OPERATORS[$r['operator']] ?? ''] + ints($r, ['price','points']), rows("SELECT id,title,operator,phone,price,points,trx,status,why,created_at FROM recharges WHERE $col=? ORDER BY id DESC LIMIT 30", [$id]));
@@ -123,6 +130,9 @@ try {
       q('DELETE FROM attempts WHERE k=?', ['login:' . $ph]);
       claim_guest((int)$u['id'], $ph, guest()); out(['token' => token((int)$u['id'])]);
     case 'logout': q('DELETE FROM tokens WHERE hash=?', [hash('sha256', $_SERVER['HTTP_X_TOKEN'] ?? '')]); out(['ok' => 1]);
+    case 'pulse': // খোলা অ্যাপ কয়েক সেকেন্ড পরপর ডাকে, তাই খুব হালকা
+      $u = logged(); [$c, $i, $s] = $u ? ['user_id', (int)$u['id'], $u['created_at']] : ['guest', guest() ?? '', date('Y-m-d H:i:s', time() - 30 * 86400)];
+      out(['b' => rev(), 'm' => (int)val('SELECT MAX(id) FROM notifications WHERE ' . notes_where($c), notes_args($i, $s)), 'v' => app_ver()]);
     case 'guest': out(guest_state());
     case 'state': out(state(user()));
     case 'profile': $u = user(); q('UPDATE users SET name=?,addr=? WHERE id=?', [text($in['name'] ?? '', 80, 'নাম লিখুন।'), text($in['addr'] ?? '', 250), $u['id']]); out(['ok' => 1]);
@@ -132,6 +142,7 @@ try {
       $keys = $u ? ['order:' . $u['id'] => 20] : ['orderip:' . ip() => 40, 'orderph:' . $ph => 10]; // শুধু সফল অর্ডার গোনা হয়
       foreach ($keys as $k => $max) throttle_check($k, $max, 60);
       $r = place_order($u, $in, guest()); foreach ($keys as $k => $max) throttle_hit($k);
+      if (val('SELECT COUNT(*) FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? AND p.stock IS NOT NULL', [$r['id']])) bump(); // স্টক কমেছে
       if ($u && $u['addr'] === '') q('UPDATE users SET addr=? WHERE id=?', [text($in['addr'], 250), $u['id']]); out($r);
     case 'find': $r = find_cards($in); // মালিকানা মিলেছে, তাই এখন থেকে জেতার খবর এই ফোনে আসবে
       if (guest()) q('UPDATE coupons SET guest=? WHERE holder_phone=? AND user_id IS NULL', [guest(), phone($in['phone'] ?? '')]); out($r);
