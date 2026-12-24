@@ -10,14 +10,14 @@ require __DIR__ . '/../inc/upgrade.php';
 function stage_result(int $id): array {
   $d = row('SELECT * FROM draws WHERE id=?', [$id]);
   return ['number' => $d['winning_no'], 'eligible' => (int)$d['eligible'], 'best' => (int)$d['best'], 'winners' => array_map(fn($w) => ['card' => $w['card_no'], 'name' => $w['name'],
-    'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'm' => (int)$w['matches'], 'hit' => match_cells($w['card_no'], $d['winning_no'], (int)$w['matches']), 'title' => $w['title'], 'prize' => $w['prize']], rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id', [$id]))];
+    'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'm' => (int)$w['matches'], 'hit' => match_cells($w['card_no'], $d['winning_no'], (int)$w['matches']), 'title' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[0], 'prize' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[1]], rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id', [$id]))];
 }
 // মহড়া: বানানো নাম ও নম্বর, কিছু সেভ হয় না
 function stage_demo(): array {
   $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC'); $num = random_digits(10); $w = [];
   foreach (array_slice($rules, 0, 3) as $i => $r) for ($k = 0; $k <= $i; $k++) {
     $c = number_like($num, (int)$r['matches']);
-    $w[] = ['card' => $c, 'name' => 'নমুনা নাম ' . bn(count($w) + 1), 'phone' => '017*****' . random_int(100, 999), 'm' => (int)$r['matches'], 'hit' => match_cells($c, $num, 0), 'title' => $r['title'], 'prize' => $r['prize']];
+    $w[] = ['card' => $c, 'name' => 'নমুনা নাম ' . bn(count($w) + 1), 'phone' => '017*****' . random_int(100, 999), 'm' => (int)$r['matches'], 'hit' => match_cells($c, $num, 0), 'title' => prize_label($r['title'], $r['prize'], (int)$r['matches'], true)[0], 'prize' => prize_label($r['title'], $r['prize'], (int)$r['matches'], true)[1]];
   }
   return ['number' => $num, 'eligible' => 250, 'best' => 10, 'winners' => $w];
 }

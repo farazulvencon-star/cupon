@@ -115,10 +115,10 @@ async function winners(r) {
   var box = $('#win'), by = {}, keys = [];
   r.winners.forEach(function (w) { var k = w.title; if (!by[k]) { by[k] = []; keys.push(k); } by[k].push(w); });
   if (!keys.length) { box.appendChild(el('h2', '', 'এবার কারও নম্বর মেলেনি')); box.appendChild(el('p', '', 'সবচেয়ে বেশি মিল ছিল ' + bn(r.best) + 'টি। পরের ড্রতে আবার সুযোগ!')); say(''); tone(392, 0, .5, .25); tone(330, .3, .8, .25); return; }
-  keys.reverse(); // ছোট পুরস্কার আগে, প্রথম পুরস্কার সবার শেষে
+  keys.reverse(); // কম মিল আগে, সবচেয়ে বেশি মিল সবার শেষে
   for (var i = 0; i < keys.length; i++) {
     var l = by[keys[i]], top = i === keys.length - 1, max = innerWidth < innerHeight ? 4 : 8; box.textContent = ''; say('');
-    if (speed === 1) roll(1.5); say(keys[i] + ' পাচ্ছেন…'); await wait(1700); say('');
+    if (speed === 1) roll(1.5); say(/মিলেছে$/.test(keys[i]) ? keys[i] + '…' : keys[i] + ' পাচ্ছেন…'); await wait(1700); say('');
     box.className = l.length === 1 ? 'one' : l.length > 3 ? 'many' : ''; box.appendChild(el('h2', '', keys[i])); box.appendChild(el('p', '', l[0].prize || ''));
     var pp = el('div', 'people'); l.slice(0, max).forEach(function (w, k) { pp.appendChild(ticket(w, .25 + k * .18)); }); if (l.length > max) pp.appendChild(el('span', 'more', 'আরও ' + bn(l.length - max) + ' জন')); box.appendChild(pp);
     fanfare(top); burst(top ? 220 : 70); if (top) { await wait(1400); burst(160); } await wait(top ? 1200 : 4200);

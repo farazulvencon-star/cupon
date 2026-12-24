@@ -26,6 +26,7 @@ function token(int $uid): string {
 function need(string $k): void { if (setting($k) !== '1' || setting('app_off') === '1') throw new UserError('এই সুবিধা এখন বন্ধ আছে।'); }
 function ints(array $r, array $keys): array { foreach ($keys as $k) if ($r[$k] !== null) $r[$k] = (int)$r[$k]; return $r; }
 
+function shown(array $r, bool $won): array { [$r['title'], $r['prize']] = prize_label($r['title'], $r['prize'], $r['matches'], $won); return $r; }
 function boot(): array {
   $s = settings();
   return [
@@ -34,9 +35,10 @@ function boot(): array {
     'banners' => rows('SELECT title,sub,color,art,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock','points','ref_points']),
       rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art,p.images,p.specs,p.points,p.ref_points FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
-    'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ints($r, ['matches']), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
+    'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => shown(ints($r, ['matches']), false), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
     'op_logos' => (object)array_filter(array_combine(array_keys(OPERATORS), array_map(fn($k) => $s['op_' . $k] ?? '', array_keys(OPERATORS)))),
     'offers' => recharge_on() ? array_map(fn($r) => ints($r, ['id','price','points']), rows('SELECT id,title,operator,details,price,points FROM recharge_offers WHERE active=1 ORDER BY sort,price,id')) : [],
+    'lives' => $s['on_draw'] === '1' ? rows('SELECT day,yt,title FROM lives ORDER BY day DESC,id DESC LIMIT 60') : [],
     'draws' => $l = draws(),
     'plans' => plans($l),
   ];
@@ -51,7 +53,7 @@ function draws(): array {
   foreach ($all as $d) {
     $d['id'] = (int)$d['id']; $wait = $d['status'] === 'done' && $d['run_at'] > $open;
     if ($wait) { $d['status'] = 'ready'; $d['winning_no'] = $d['run_at'] = null; $d['winners'] = []; $l[] = $d; continue; }
-    $d['winners'] = array_map(fn($w) => ['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize']],
+    $d['winners'] = array_map(fn($w) => shown(['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize']], true),
       array_slice($won[$d['id']] ?? [], 0, 100));
     $l[] = $d;
   }
@@ -63,7 +65,7 @@ function plans(array $draws): array {
   $done = []; foreach ($draws as $d) { $b = raffle_base($d['title']); $done[$b] ??= []; if ($d['status'] === 'done') $done[$b][] = raffle_no($d['title']); }
   foreach ($done as $b => $nos) {
     if (!$p = raffle_plan((string)$b)) continue; $w = [];
-    foreach ($p['wins'] as $m => $l) if ($l) $w[] = ['matches' => (int)$m, 'title' => $rules[$m]['title'], 'prize' => $rules[$m]['prize'], 'times' => count($l), 'given' => count(array_filter($l, fn($n) => $nos && $n <= max($nos)))];
+    foreach ($p['wins'] as $m => $l) if ($l) $w[] = shown(['matches' => (int)$m, 'title' => $rules[$m]['title'], 'prize' => $rules[$m]['prize']], false) + [ 'times' => count($l), 'given' => count(array_filter($l, fn($n) => $nos && $n <= max($nos)))];
     $o[] = ['name' => (string)$b, 'total' => $p['total'], 'wins' => $w];
   }
   return $o;
@@ -75,7 +77,8 @@ function my_orders(string $col, $id): array {
 }
 // নিজের খবর আর সবাইকে পাঠানো খবর একসঙ্গে
 function my_notes(string $col, $id, string $since): array {
-  return array_map(fn($n) => ints($n, ['id']), rows("SELECT id,title,body,link,created_at FROM notifications WHERE ($col=? OR (user_id IS NULL AND guest IS NULL AND created_at>=?)) AND (link<>'draws' OR created_at<=?) ORDER BY id DESC LIMIT 50", [$id, $since, date('Y-m-d H:i:s', time() - DRAW_DELAY)]));
+  $fix = function ($n) { if ($n['link'] === 'draws') $n['body'] = preg_replace([nukta('/: ' . RANK . ', /iu'), nukta('/: ' . RANK . '(?=।)/iu')], [': ', ''], nukta($n['body'])); return ints($n, ['id']); }; // আগে পাঠানো খবরেও ক্রম দেখায় না
+  return array_map($fix, rows("SELECT id,title,body,link,created_at FROM notifications WHERE ($col=? OR (user_id IS NULL AND guest IS NULL AND created_at>=?)) AND (link<>'draws' OR created_at<=?) ORDER BY id DESC LIMIT 50", [$id, $since, date('Y-m-d H:i:s', time() - DRAW_DELAY)]));
 }
 function my_recharges(string $col, $id): array {
   return array_map(fn($r) => ['id' => (int)$r['id'], 'state' => $r['status'], 'status' => RECHARGE_STATUS[$r['status']] ?? $r['status'], 'op' => $r['operator'], 'operator' => OPERATORS[$r['operator']] ?? ''] + ints($r, ['price','points']), rows("SELECT id,title,operator,phone,price,points,trx,status,why,created_at FROM recharges WHERE $col=? ORDER BY id DESC LIMIT 30", [$id]));

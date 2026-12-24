@@ -339,6 +339,20 @@ function find_cards(array $in): array {
 // "Bg (৩)" নামের মূল অংশ "Bg", আর এটি সেই র‍্যাফেলের ৩ নম্বর ড্র
 function raffle_base(string $t): string { return preg_replace('/ \([০-৯]+\)$/u', '', $t); }
 function raffle_no(string $t): int { return preg_match('/ \(([০-৯]+)\)$/u', $t, $m) ? (int)digits($m[1]) : 1; }
+// "প্রথম/১ম/তৃতীয় পুরস্কার" জাতীয় ক্রম কাস্টমার কোথাও দেখে না; শুধু কী জিতেছে, নয়তো কয়টি মিলেছে সেটা দেখে
+const RANK = '(?:প্রথম|দ্বিতীয়|তৃতীয়|চতুর্থ|পঞ্চম|ষষ্ঠ|সপ্তম|অষ্টম|নবম|দশম|[0-9০-৯]+ ?(?:ম|য়|র্থ|ষ্ঠ|শ|st|nd|rd|th|মিলের)) *(?:পুরস্কার|পুরষ্কার|prize)';
+function nukta(string $s): string { return str_replace("\u{09DF}", "\u{09AF}\u{09BC}", $s); } // "য়" দুইভাবে লেখা যায়, দেখতে এক
+function no_rank(string $s): string { return trim(preg_replace(nukta('/^\s*' . RANK . '[\s:,।-]*/iu'), '', nukta($s))); }
+// [বড় লেখা, ছোট লেখা]; $won হলে "মিলেছে", নইলে শুধু "পুরস্কার"
+function prize_label(string $title, string $prize, int $m, bool $won): array {
+  $t = no_rank($title); $p = no_rank($prize);
+  return $t !== '' ? [$t, $p] : [$p !== '' ? $p : ($won ? ($m === 10 ? '১০টি সংখ্যাই মিলেছে' : 'শুরু থেকে ' . bn($m) . 'টি সংখ্যা মিলেছে') : 'পুরস্কার'), ''];
+}
+// ইউটিউবের যেকোনো রকম লিংক থেকে ভিডিওর আইডি
+function youtube_id(string $u): string {
+  $u = trim($u); if (preg_match('/^[\w-]{11}$/D', $u)) return $u;
+  return preg_match('~^(?:https?://)?(?:www\.|m\.|music\.|studio\.)?(?:youtu\.be/|youtube(?:-nocookie)?\.com/(?:live/|video/|embed/|shorts/|v/|watch/?\?(?:[^#\s]*&)?v=))([\w-]{11})(?![\w-])~i', $u, $m) ? $m[1] : '';
+}
 function raffle_rows(string $base): array { return array_values(array_filter(rows('SELECT * FROM draws WHERE title LIKE ? ORDER BY id', [addcslashes($base, '%_\\') . '%']), fn($d) => raffle_base($d['title']) === $base)); }
 // র‍্যাফেলের ছক: ['total' => মোট ড্র, 'wins' => [মিল => [ড্র নম্বর, ...]]]; বসানো না থাকলে null
 function raffle_plan(string $base): ?array { $p = row('SELECT * FROM raffle_plans WHERE base=?', [$base]); return $p ? ['total' => (int)$p['total'], 'wins' => json_decode($p['wins'], true) ?: []] : null; }
@@ -421,7 +435,7 @@ function run_draw(int $id, int $adminId): void {
       $m = match_run($c['card_no'], $num); $max = max($max, $m); if (!$target || $m < $target) continue; $p = $all[$target]; // জেতে শুধু এই ড্রয়ে বসানো পুরস্কার
       q('INSERT INTO draw_winners (draw_id,coupon_id,user_id,card_no,name,phone,matches,title,prize) VALUES (?,?,?,?,?,?,?,?,?)',
         [$id, $c['id'], $c['user_id'], $c['card_no'], $c['name'], $c['phone'], $m, $p['title'], $p['prize']]);
-      if ($c['user_id'] || $c['guest']) notify($c['user_id'] ? (int)$c['user_id'] : null, 'অভিনন্দন! আপনি জিতেছেন', $d['title'] . ': ' . $p['title'] . ($p['prize'] !== '' ? ', ' . $p['prize'] : '') . '। কার্ড ' . $c['card_no'], 'draws', $c['guest']);
+      if ($c['user_id'] || $c['guest']) notify($c['user_id'] ? (int)$c['user_id'] : null, 'অভিনন্দন! আপনি জিতেছেন', $d['title'] . ': ' . implode(', ', array_filter(prize_label($p['title'], $p['prize'], $m, true))) . '। কার্ড ' . $c['card_no'], 'draws', $c['guest']);
     }
     q("UPDATE draws SET status='done',winning_no=?,target=?,best=?,eligible=?,rules=?,admin_id=?,run_at=? WHERE id=?",
       [$num, $target, $max, count($pool), json_encode($rules, JSON_UNESCAPED_UNICODE), $adminId, now(), $id]);
