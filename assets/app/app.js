@@ -193,6 +193,7 @@ document.addEventListener('scroll', function (ev) {
 ['pointerdown', 'pointerup', 'pointercancel', 'touchend'].forEach(function (k) { document.addEventListener(k, function (e) { if (k === 'pointerdown' ? e.target.closest && e.target.closest('.slider') : B.down) { B.down = k === 'pointerdown' || k === 'pointercancel' && B.down; B.hold = Date.now() + 5000; } if (k === 'touchend') B.down = false; }, true); });
 window.addEventListener('resize', function () { banGo(B.at); });
 setInterval(function () { // হাত দিলে, মাউস রাখলে, মেনু খোলা থাকলে বা অন্য অ্যাপে গেলে থেমে থাকে
+  if ($('#splash')) B.hold = Date.now() + 2400; // শুরুর এনিমেশন সরার পর প্রথম ব্যানার থেকে শুরু
   var e = $('.banners'); if (!e || D.boot.banners.length < 2 || document.hidden || B.down || Date.now() < B.hold || $('.pop') || $('.slider:hover') && matchMedia('(hover:hover)').matches || $('.slider :focus-visible')) return;
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   banGo(Math.round(e.scrollLeft / banStep(e)) + 1, true);
