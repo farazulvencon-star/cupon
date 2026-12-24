@@ -19,7 +19,8 @@ main{flex:1;overflow-y:auto;padding:16px 16px 28px;-webkit-overflow-scrolling:to
 .nav button{flex:1;min-height:54px;font-size:13px;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center}
 .nav svg{width:24px;height:24px;margin-bottom:2px}
 .nav .on{color:var(--plum);font-weight:700}
-.search{display:flex;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;margin-bottom:16px}
+.search{display:flex;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:0 12px}
+.srow{display:flex;gap:10px;margin-bottom:16px}.srow .search{flex:1;min-width:0}
 .search svg{width:21px;height:21px;color:var(--mute);flex:none}
 .search input{flex:1;min-width:0;height:48px;padding:0 10px}
 .search:focus-within,.field input:focus,.field textarea:focus{border-color:var(--plum)}
@@ -159,3 +160,5 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .ptc strong{display:block;font-size:44px;line-height:1.2;font-weight:750}.ptc strong small{font-size:19px;font-weight:600}.ptc .rq{margin-top:14px}.ptc .qty{border-color:rgba(255,255,255,.45)}.ptc .qty button{color:#fff}
 .plog .row{padding:9px 0;border-bottom:1px solid var(--line)}.plog .row:last-child{border:0}.plog .pl{color:var(--ok);font-size:19px}.plog .mi{color:var(--mute);font-size:19px}
 .menu button .tag{margin-left:auto}main>.box .ask{margin-top:12px}
+.pchip{flex:none;display:flex;align-items:center;gap:7px;background:var(--gold);color:var(--ink);border-radius:12px;padding:0 12px;height:51px}.pchip svg{width:22px;height:22px}.pchip span{font-size:12.5px;line-height:1.15;text-align:left}.pchip b{display:block;font-size:18px;font-weight:750}
+.acp{width:100%;min-height:44px;margin-bottom:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}.acp b{font-size:25px;color:var(--plum)}.box>.ask{margin-top:12px}

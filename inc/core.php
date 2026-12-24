@@ -77,6 +77,6 @@ function ip(): string { return $_SERVER['REMOTE_ADDR'] ?? '?'; }
 function notify(?int $user, string $title, string $body, string $link = '', ?string $guest = null): void {
   q('INSERT INTO notifications (user_id,guest,title,body,link,created_at) VALUES (?,?,?,?,?,?)', [$user, $user ? null : $guest, $title, $body, $link, now()]);
 }
-const POINT_KIND = ['buy'=>'কেনাকাটা','ref'=>'রেফার','coupon'=>'কুপন নেওয়া','admin'=>'দোকান থেকে'];
+const POINT_KIND = ['buy'=>'কেনাকাটা','ref'=>'কোড দিয়ে কেনা','refc'=>'কোড দিয়ে কুপন','coupon'=>'কুপন নেওয়া','admin'=>'দোকান থেকে'];
 const ORDER_STATUS = ['pending'=>'অপেক্ষমাণ','confirmed'=>'নিশ্চিত','shipped'=>'পাঠানো হয়েছে','delivered'=>'ডেলিভারি হয়েছে','cancelled'=>'বাতিল'];
 const SELLER_STATUS = ['pending'=>'অনুমোদন বাকি','approved'=>'অনুমোদিত','rejected'=>'বাতিল'];

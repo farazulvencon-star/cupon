@@ -4,7 +4,7 @@ $now = now();
 $STATE = ['unused' => ['ব্যবহার হয়নি', ''], 'live' => ['চালু', 'delivered'], 'old' => ['মেয়াদ শেষ', 'pending'], 'off' => ['বন্ধ', 'cancelled']];
 $state = fn($c) => $c['status'] === 'blocked' ? 'off' : ($c['status'] === 'unused' ? 'unused' : ($c['expires_at'] > $now ? 'live' : 'old'));
 $left = function ($c) use ($now) { $d = (int)ceil((strtotime($c['expires_at']) - time()) / 86400); return $c['expires_at'] > $now ? bn($d) . ' দিন বাকি' : bn(max(0, -$d)) . ' দিন আগে শেষ'; };
-$cid = (int)(post('id') ?: get('id')); $C = $cid ? row('SELECT c.*,s.shop,b.name batch FROM coupons c LEFT JOIN sellers s ON s.id=c.seller_id LEFT JOIN coupon_batches b ON b.id=c.batch_id WHERE c.id=?', [$cid]) : null;
+$cid = (int)(post('id') ?: get('id')); $C = $cid ? row('SELECT c.*,s.shop,b.name batch,r.name rname FROM coupons c LEFT JOIN users r ON r.id=c.ref_user_id LEFT JOIN sellers s ON s.id=c.seller_id LEFT JOIN coupon_batches b ON b.id=c.batch_id WHERE c.id=?', [$cid]) : null;
 if ($do && !$C) throw new UserError('কুপন পাওয়া যায়নি।');
 if ($do === 'extend') {
   $n = (int)digits(post('days')); if (!$C['card_no']) throw new UserError('কুপনটি এখনো অ্যাক্টিভ হয়নি।'); if ($C['expires_at'] <= $now) throw new UserError('মেয়াদ শেষ হওয়া কার্ড আর চালু করা যায় না।');
@@ -17,7 +17,7 @@ if ($do === 'toggle') {
 if ($C) {
   $title = 'কুপন ' . g4($C['code']); $k = $state($C); $dl = fn($l, $v) => $v === '' ? '' : '<div><dt>' . $l . '</dt><dd>' . $v . '</dd></div>';
   echo '<p class="crumb"><a href="?p=cards">সব কুপন</a></p><div class="cols"><div class="card"><p>', tag($STATE[$k][0], $STATE[$k][1]), '</p><dl>', $dl('কার্ড নম্বর', $C['card_no'] ? '<b class="no">' . h($C['card_no']) . '</b>' : 'অ্যাক্টিভ হলে পাবে'), $dl('নাম', h($C['holder_name'])), $dl('মোবাইল', phone_link($C['holder_phone'])), $dl('অ্যাক্টিভ হয়েছে', when($C['activated_at'])), $dl('মেয়াদ', $C['expires_at'] ? when($C['expires_at']) . ', ' . $left($C) : ''), $dl('মেয়াদ বেড়েছে', $C['renewed'] ? bn($C['renewed']) . ' বার, নতুন কুপন অ্যাক্টিভ করায়' : ''), $dl('সর্বোচ্চ চলবে', $k === 'live' ? when(last_day($C['activated_at']), false) . ' পর্যন্ত' : ''),
-    $dl('শিট', '<a href="?p=coupons&id=' . $C['batch_id'] . '">' . h($C['batch']) . '</a>, ক্রমিক ' . bn($C['serial'])), $dl('সেলার', $C['shop'] !== null ? '<a href="?p=sellers&id=' . $C['seller_id'] . '">' . h($C['shop']) . '</a>' : ''), '</dl></div><div class="card"><h3>ব্যবস্থা নিন</h3>';
+    $dl('যার কোড দিয়ে', $C['rname'] !== null ? '<a href="?p=users&id=' . $C['ref_user_id'] . '">' . h($C['rname']) . '</a>' : ''), $dl('শিট', '<a href="?p=coupons&id=' . $C['batch_id'] . '">' . h($C['batch']) . '</a>, ক্রমিক ' . bn($C['serial'])), $dl('সেলার', $C['shop'] !== null ? '<a href="?p=sellers&id=' . $C['seller_id'] . '">' . h($C['shop']) . '</a>' : ''), '</dl></div><div class="card"><h3>ব্যবস্থা নিন</h3>';
   if ($k === 'old') echo '<p>মেয়াদ শেষ। এই কার্ড আর কখনো চালু হবে না, ড্রতেও থাকবে না।</p>';
   elseif ($C['card_no']) echo form('extend', ['id' => $cid]), input('days', 'আজ থেকে নতুন মেয়াদ (দিন)', '', 'inputmode="numeric" required'), '<button>মেয়াদ বদলান</button></form><hr>';
   echo $C['status'] === 'blocked' ? btn('toggle', ['id' => $cid], 'আবার চালু করুন', '') : btn('toggle', ['id' => $cid], 'এই কুপন বন্ধ করুন', 'danger', $C['card_no'] ? 'বন্ধ করলে এই কার্ড আর ড্রতে থাকবে না। বন্ধ করবেন?' : 'বন্ধ করলে এই কুপন আর অ্যাক্টিভ করা যাবে না। বন্ধ করবেন?'), '</div></div>';

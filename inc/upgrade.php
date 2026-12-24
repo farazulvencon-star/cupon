@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 11;
+const SCHEMA = 12;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -65,6 +65,13 @@ function upgrade_db(): void {
     db()->exec("CREATE TABLE IF NOT EXISTS points ( id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL, guest CHAR(64) NULL, amount INT NOT NULL, kind VARCHAR(8) NOT NULL, order_id INT UNSIGNED NULL, note VARCHAR(160) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, KEY k_pt_user (user_id, id), KEY k_pt_guest (guest, id), KEY k_pt_order (order_id, kind) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     if (setting('on_points') === '') q("INSERT INTO settings (k,v) VALUES ('on_points','1') ON DUPLICATE KEY UPDATE v=VALUES(v)");
     q("INSERT INTO settings (k,v) VALUES ('schema','11') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 12) { // কোড দিয়ে কেনা ও কুপন অ্যাক্টিভের সাধারণ পয়েন্ট
+    foreach (['orders' => 'ref_points INT UNSIGNED NOT NULL DEFAULT 0', 'coupons' => 'ref_user_id INT UNSIGNED NULL'] as $t => $c)
+      try { q('SELECT ' . strtok($c, ' ') . " FROM $t LIMIT 1")->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE $t ADD COLUMN $c"); }
+    q('UPDATE orders SET ref_points=(SELECT COALESCE(SUM(i.ref_points*i.qty),0) FROM order_items i WHERE i.order_id=orders.id) WHERE ref_user_id IS NOT NULL AND ref_points=0');
+    foreach (['ref_buy', 'ref_coupon'] as $k) if (setting($k) === '') q('INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)', [$k, '1']);
+    q("INSERT INTO settings (k,v) VALUES ('schema','12') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}
