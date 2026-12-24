@@ -24,9 +24,17 @@ if ($do === 'rename') {
 }
 if ($do === 'del' || $do === 'delall') { // বিজয়ী থাকলে মোছা যায় না, পুরস্কারের প্রমাণ থেকে যায়
   $r = $do === 'delall' ? raffle_rows(post('base')) : rows('SELECT * FROM draws WHERE id=?', [(int)post('id')]); if (!$r) throw new UserError('ড্র পাওয়া যায়নি।'); $ids = array_column($r, 'id'); $in = implode(',', array_fill(0, count($ids), '?'));
-  tx(function () use ($ids, $in) { if (val("SELECT COUNT(*) FROM draw_winners WHERE draw_id IN ($in)", $ids)) throw new UserError('এতে বিজয়ী আছে, তাই মোছা যায় না।'); q("DELETE FROM draws WHERE id IN ($in)", $ids); });
+  tx(function () use ($ids, $in) { if (val("SELECT COUNT(*) FROM draw_winners WHERE draw_id IN ($in)", $ids)) throw new UserError('এতে বিজয়ী আছে। মুছতে হলে পাতার নিচে "আগের লাকি ড্র মুছে শুরু থেকে শুরু করুন" ব্যবহার করুন।'); q("DELETE FROM draws WHERE id IN ($in)", $ids); });
   $b = raffle_base($r[0]['title']); if (!raffle_rows($b)) q('DELETE FROM raffle_plans WHERE base=?', [$b]);
   logit('ড্র মুছেছে: ' . implode(', ', array_column($r, 'title'))); flash(count($ids) > 1 ? 'র‍্যাফেলটি মুছে গেছে।' : 'ড্র মুছে গেছে।'); go('?p=draws');
+}
+if ($do === 'reset') { // বিজয়ীসহ মোছা: পাসওয়ার্ড লাগে, আগে ব্যাকআপ থাকে
+  $key = 'reset:' . $me['id']; throttle_check($key, 5, 30);
+  if (!password_verify(post('pass'), (string)val('SELECT pass FROM admins WHERE id=?', [$me['id']]))) { throttle_hit($key); throw new UserError('পাসওয়ার্ড ঠিক নেই। কিছুই মোছা হয়নি।'); }
+  $which = post('which'); if ($which !== 'all' && !str_starts_with($which, 'r:')) throw new UserError('কোনটা মুছবেন বেছে নিন।'); $b = $which === 'all' ? '' : substr($which, 2); if ($which !== 'all' && $b === '') throw new UserError('র‍্যাফেল পাওয়া যায়নি।');
+  $keep = post('keep') === '1'; $r = reset_draws($b, $keep, post('videos') === '1');
+  logit('লাকি ড্র মুছে নতুন শুরু: ' . ($b === '' ? 'সব' : $b) . ", {$r['draws']}টি ড্র, {$r['winners']} জন বিজয়ী" . ($r['videos'] ? ", {$r['videos']}টি ভিডিও" : '') . ($keep ? ', ছক রেখে' : '') . ', ব্যাকআপ ' . $r['file']);
+  flash(bn($r['draws']) . 'টি ড্র আর ' . bn($r['winners']) . ' জন বিজয়ী মুছে গেছে' . ($r['videos'] ? ', ' . bn($r['videos']) . 'টি ভিডিওও' : '') . '। ' . ($keep ? 'নাম আর ছক আছে, আবার ড্র ১ থেকে শুরু হবে।' : 'এখন নতুন র‍্যাফেল তৈরি করে শুরু করতে পারেন।')); go('?p=draws');
 }
 if ($do === 'given') { q('UPDATE draw_winners SET delivered=1-delivered WHERE id=?', [(int)post('id')]); go(post('back') === 'winners' ? '?p=draws&v=winners' : '?p=draws&id=' . (int)post('draw')); }
 
@@ -95,6 +103,16 @@ foreach ($G as $base => $R) {
     echo '</div><div class="ra"><a class="ghost sm" href="?p=draws&id=', $d['id'], '">বিস্তারিত</a><a class="ghost sm" target="_blank" href="stage.php?id=', $d['id'], '">আবার দেখান</a>', $l ? '' : btn('del', ['id' => $d['id']], 'মুছুন', 'danger sm', 'ড্র ' . bn(raffle_no($d['title'])) . '-এর ফল মুছবেন? অ্যাপ থেকেও চলে যাবে, আর ফেরানো যাবে না।'), '</div></div>';
   }
   echo '<div class="rafoot">', !$ready && $plan && $dn < $plan['total'] ? form('again', ['base' => $base], 'class="inline" target="_blank"') . '<button>ড্র ' . bn($dn + 1) . ' করুন</button><small>' . $what($dn + 1) . '</small></form>' : (!$ready && $plan ? '<p>সব ড্র শেষ।</p>' : ''),
-    '<details class="edit"', $plan ? '' : ' open', '><summary>', $plan ? 'ছক বদলান' : 'ছক বসান', '</summary>', form('plan', ['base' => $base]), $fields($plan, $old && ($old['do'] ?? '') === 'plan' && ($old['base'] ?? '') === $base ? $old : [], max(20, $dn)), '<button>ছক সেভ করুন</button></form></details>', '<details class="more"><summary>নাম বদলান বা মুছুন</summary>', form('rename', ['base' => $base], 'class="find"'), input('title', 'নতুন নাম', $base, 'required'), '<button>নাম বদলান</button></form>', $w ? '<p><small>এই র‍্যাফেলে বিজয়ী আছে, তাই মোছা যায় না।</small></p>' : btn('delall', ['base' => $base], 'পুরো র‍্যাফেল মুছুন', 'danger', '"' . $base . '" র‍্যাফেল ও এর সব ড্রয়ের ফল মুছবেন? অ্যাপ থেকেও চলে যাবে, আর ফেরানো যাবে না।'), '</details></div></details>';
+    '<details class="edit"', $plan ? '' : ' open', '><summary>', $plan ? 'ছক বদলান' : 'ছক বসান', '</summary>', form('plan', ['base' => $base]), $fields($plan, $old && ($old['do'] ?? '') === 'plan' && ($old['base'] ?? '') === $base ? $old : [], max(20, $dn)), '<button>ছক সেভ করুন</button></form></details>', '<details class="more"><summary>নাম বদলান বা মুছুন</summary>', form('rename', ['base' => $base], 'class="find"'), input('title', 'নতুন নাম', $base, 'required'), '<button>নাম বদলান</button></form>', $w ? '<p><small>এই র‍্যাফেলে বিজয়ী আছে। মুছতে হলে পাতার একদম নিচে যান।</small></p>' : btn('delall', ['base' => $base], 'পুরো র‍্যাফেল মুছুন', 'danger', '"' . $base . '" র‍্যাফেল ও এর সব ড্রয়ের ফল মুছবেন? অ্যাপ থেকেও চলে যাবে, আর ফেরানো যাবে না।'), '</details></div></details>';
 }
 echo $G ? '' : none('এখনো কোনো র‍্যাফেল নেই। ওপরে একটা নাম দিয়ে শুরু করুন।');
+$lv = (int)val('SELECT COUNT(*) FROM lives'); $due = (int)val('SELECT COUNT(*) FROM draw_winners WHERE delivered=0'); $bad = $old && ($old['do'] ?? '') === 'reset';
+if ($all || $lv) {
+  $o = $bad ? $old : ['which' => 'all', 'videos' => '1']; $opt = ['all' => 'সব র‍্যাফেল']; foreach ($G as $base => $R) $opt['r:' . $base] = 'শুধু "' . $base . '"';
+  echo '<details class="card warn" style="margin-top:24px"', $bad ? ' open' : '', '><summary>আগের লাকি ড্র মুছে শুরু থেকে শুরু করুন</summary><p>মুছে যাবে ড্রয়ের ফল আর বিজয়ীর তালিকা, প্যানেল ও অ্যাপ দুই জায়গা থেকেই। এখন আছে <b>', bn(count($all)), 'টি ড্র আর ', bn($wc), ' জন বিজয়ী</b>।</p>',
+    $due ? '<p><b>' . bn($due) . ' জনের পুরস্কার দেওয়া এখনো বাকি লেখা আছে।</b> মুছলে তাদের নাম আর নম্বর এখানে পাবেন না।</p>' : '', '<p>কুপন, কাস্টমারের কার্ড, অর্ডার আর পয়েন্ট থেকে যাবে। আগে জেতা কার্ডগুলো আবার ড্রতে অংশ নিতে পারবে।</p>',
+    form('reset', [], 'data-confirm="ড্রয়ের ফল ও বিজয়ীর তালিকা মুছে যাবে। প্যানেল থেকে আর ফেরানো যাবে না। মুছবেন?"'), select('which', 'কোনটা মুছবেন', $opt, $o['which'] ?? 'all'),
+    '<label class="chk"><input type="checkbox" name="keep" value="1"', !empty($o['keep']) ? ' checked' : '', '><span>র‍্যাফেলের নাম আর ছক রেখে দিন, শুধু আবার ড্র ১ থেকে শুরু হোক</span></label>',
+    $lv ? '<label class="chk"><input type="checkbox" name="videos" value="1"' . (!empty($o['videos']) ? ' checked' : '') . '><span>লাইভ ভিডিওগুলোও মুছুন (' . bn($lv) . 'টি)। শুধু "সব র‍্যাফেল" বাছলে মুছবে।</span></label>' : '',
+    input('pass', 'আপনার অ্যাডমিন পাসওয়ার্ড', '', 'type="password" required autocomplete="current-password"'), '<button class="danger">লাকি ড্র মুছুন</button></form></details>';
+}

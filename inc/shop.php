@@ -237,19 +237,41 @@ function move_serials(int $batch, int $start): int {
     check_start($start, (int)$s['n']); q('UPDATE coupons SET serial=serial+? WHERE batch_id=?', [$start - (int)$s['lo'], $batch]); return $start + (int)$s['n'] - 1;
   });
 }
+// মোছার আগে cupon-data/backup-এ পুরো কপি; কপি না হলে ভুল দেখিয়ে থামে, তাই কিছুই মোছে না। tx()-এর ভেতরে ডাকতে হয়।
+function backup_tables(string $name, array $tables): string {
+  $dir = data_dir() . '/backup'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
+  $file = $dir . '/' . $name . '-' . date('Y-m-d-His') . '-' . bin2hex(random_bytes(4)) . '.json.gz';
+  $z = @gzopen($file, 'wb6'); if (!$z) throw new UserError('ব্যাকআপ রাখা যায়নি, তাই কিছুই মোছা হয়নি। cupon-data ফোল্ডারের অনুমতি দেখুন।'); $ok = true;
+  foreach ($tables as $t) foreach (rows("SELECT * FROM $t" . (in_array($t, ['coupons', 'draws'], true) ? ' FOR UPDATE' : '')) as $r) $ok = gzwrite($z, json_encode([$t, $r], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n") && $ok;
+  if (!gzclose($z) || !$ok) { @unlink($file); throw new UserError('ব্যাকআপ পুরো লেখা যায়নি, তাই কিছুই মোছা হয়নি।'); }
+  return basename($file);
+}
+// আগের ড্র ও বিজয়ী মুছে নতুন করে শুরু। $base খালি হলে সব র‍্যাফেল। $keep হলে নাম আর ছক থাকে, গোনা আবার ড্র ১ থেকে। কুপন ও কার্ডে হাত পড়ে না।
+function reset_draws(string $base, bool $keep, bool $videos): array {
+  return tx(function () use ($base, $keep, $videos) {
+    $file = backup_tables('draws', ['draws', 'draw_winners', 'raffle_plans', 'lives']);
+    $l = $base === '' ? rows('SELECT * FROM draws ORDER BY id') : raffle_rows($base); if ($base !== '' && !$l) throw new UserError('র‍্যাফেল পাওয়া যায়নি।');
+    $w = 0; $names = [];
+    foreach ($l as $d) {
+      $names[raffle_base($d['title'])] = 1; $w += q('DELETE FROM draw_winners WHERE draw_id=?', [$d['id']])->rowCount(); q('DELETE FROM draws WHERE id=?', [$d['id']]);
+      q("DELETE FROM notifications WHERE link='draws' AND (user_id IS NOT NULL OR guest IS NOT NULL) AND body LIKE ?", [addcslashes($d['title'], '%_\\') . ': %']); // "আপনি জিতেছেন" খবর
+    }
+    if ($base === '') q("DELETE FROM notifications WHERE link='draws' AND (user_id IS NOT NULL OR guest IS NOT NULL)");
+    foreach (array_keys($names) as $b) { $b = (string)$b; if ($keep) q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$b, date('Y-m-d')]); else q('DELETE FROM raffle_plans WHERE base=?', [$b]); }
+    if ($base === '' && !$keep) q('DELETE FROM raffle_plans');
+    $v = 0; if ($videos && $base === '') { $v = q('DELETE FROM lives')->rowCount(); q("DELETE FROM notifications WHERE link='winners' AND user_id IS NULL AND guest IS NULL"); }
+    return ['draws' => count($l), 'winners' => $w, 'videos' => $v, 'file' => $file];
+  });
+}
 // সব কুপন মুছে একদম নতুন করে শুরু। মোছার আগে cupon-data/backup-এ পুরো কপি রাখে; কপি না হলে কিছুই মোছে না।
 function reset_coupons(bool $draws): array {
-  $dir = data_dir() . '/backup'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
-  $file = $dir . '/coupons-' . date('Y-m-d-His') . '-' . bin2hex(random_bytes(4)) . '.json.gz';
-  return tx(function () use ($draws, $file) {
+  return tx(function () use ($draws) {
     row("SELECT v FROM settings WHERE k='on_points' FOR UPDATE"); // এই সময় পয়েন্ট দিয়ে কুপন নেওয়া থেমে থাকে
-    $z = @gzopen($file, 'wb6'); if (!$z) throw new UserError('ব্যাকআপ রাখা যায়নি, তাই কিছুই মোছা হয়নি। cupon-data ফোল্ডারের অনুমতি দেখুন।'); $ok = true;
-    foreach (['coupon_batches', 'coupons', 'draws', 'draw_winners', 'raffle_plans'] as $t) foreach (rows("SELECT * FROM $t" . ($t === 'coupons' ? ' FOR UPDATE' : '')) as $r) $ok = gzwrite($z, json_encode([$t, $r], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n") && $ok;
-    if (!gzclose($z) || !$ok) { @unlink($file); throw new UserError('ব্যাকআপ পুরো লেখা যায়নি, তাই কিছুই মোছা হয়নি।'); }
+    $file = backup_tables('coupons', ['coupon_batches', 'coupons', 'draws', 'draw_winners', 'raffle_plans']);
     if ($draws) { q('DELETE FROM draw_winners'); q('DELETE FROM draws'); q('DELETE FROM raffle_plans'); }
     $n = q('DELETE FROM coupons')->rowCount(); q('DELETE FROM coupon_batches'); q("DELETE FROM settings WHERE k='points_batch'");
     q("DELETE FROM notifications WHERE link IN ('coupon','mycards'" . ($draws ? ",'draws'" : '') . ') AND (user_id IS NOT NULL OR guest IS NOT NULL)');
-    return ['n' => $n, 'file' => basename($file)];
+    return ['n' => $n, 'file' => $file];
   });
 }
 function make_coupons(string $name, int $qty, int $start = 1): int {
