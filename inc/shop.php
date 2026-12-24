@@ -237,6 +237,21 @@ function move_serials(int $batch, int $start): int {
     check_start($start, (int)$s['n']); q('UPDATE coupons SET serial=serial+? WHERE batch_id=?', [$start - (int)$s['lo'], $batch]); return $start + (int)$s['n'] - 1;
   });
 }
+// সব কুপন মুছে একদম নতুন করে শুরু। মোছার আগে cupon-data/backup-এ পুরো কপি রাখে; কপি না হলে কিছুই মোছে না।
+function reset_coupons(bool $draws): array {
+  $dir = data_dir() . '/backup'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
+  $file = $dir . '/coupons-' . date('Y-m-d-His') . '-' . bin2hex(random_bytes(4)) . '.json.gz';
+  return tx(function () use ($draws, $file) {
+    row("SELECT v FROM settings WHERE k='on_points' FOR UPDATE"); // এই সময় পয়েন্ট দিয়ে কুপন নেওয়া থেমে থাকে
+    $z = @gzopen($file, 'wb6'); if (!$z) throw new UserError('ব্যাকআপ রাখা যায়নি, তাই কিছুই মোছা হয়নি। cupon-data ফোল্ডারের অনুমতি দেখুন।'); $ok = true;
+    foreach (['coupon_batches', 'coupons', 'draws', 'draw_winners', 'raffle_plans'] as $t) foreach (rows("SELECT * FROM $t" . ($t === 'coupons' ? ' FOR UPDATE' : '')) as $r) $ok = gzwrite($z, json_encode([$t, $r], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n") && $ok;
+    if (!gzclose($z) || !$ok) { @unlink($file); throw new UserError('ব্যাকআপ পুরো লেখা যায়নি, তাই কিছুই মোছা হয়নি।'); }
+    if ($draws) { q('DELETE FROM draw_winners'); q('DELETE FROM draws'); q('DELETE FROM raffle_plans'); }
+    $n = q('DELETE FROM coupons')->rowCount(); q('DELETE FROM coupon_batches'); q("DELETE FROM settings WHERE k='points_batch'");
+    q("DELETE FROM notifications WHERE link IN ('coupon','mycards'" . ($draws ? ",'draws'" : '') . ') AND (user_id IS NOT NULL OR guest IS NOT NULL)');
+    return ['n' => $n, 'file' => basename($file)];
+  });
+}
 function make_coupons(string $name, int $qty, int $start = 1): int {
   if ($qty < 1 || $qty > 5000) throw new UserError('একবারে ১ থেকে ৫০০০টি কুপন বানানো যায়।'); check_start($start, $qty);
   return tx(function () use ($name, $qty, $start) {

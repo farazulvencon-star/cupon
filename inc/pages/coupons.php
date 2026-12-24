@@ -7,6 +7,12 @@ if ($do === 'serial') {
   $id = (int)post('id'); $st = small_int(post('start'), 'ক্রমিক'); $end = move_serials($id, $st); $cl = serial_clash($st, $end, $id);
   logit("কুপন শিট $id: ক্রমিক এখন $st-$end"); flash('এই শিটের ক্রমিক এখন ' . bn($st) . ' থেকে ' . bn($end) . '।' . ($cl !== '' ? ' খেয়াল করুন: এর কিছু ক্রমিক "' . $cl . '" শিটেও আছে।' : '')); go('?p=coupons&id=' . $id);
 }
+if ($do === 'reset') {
+  $key = 'reset:' . $me['id']; throttle_check($key, 5, 30);
+  if (!password_verify(post('pass'), (string)val('SELECT pass FROM admins WHERE id=?', [$me['id']]))) { throttle_hit($key); throw new UserError('পাসওয়ার্ড ঠিক নেই। কিছুই মোছা হয়নি।'); }
+  $dr = post('draws') === '1'; $r = reset_coupons($dr); logit("সব কুপন মুছে নতুন শুরু: {$r['n']}টি" . ($dr ? ', ড্রসহ' : '') . ', ব্যাকআপ ' . $r['file']);
+  flash(bn($r['n']) . 'টি কুপন মুছে গেছে' . ($dr ? ', ড্র ও বিজয়ীর তালিকাও' : '') . '। এখন একদম নতুন করে শুরু করতে পারেন।'); go('?p=coupons');
+}
 if ($do === 'block') { $n = q("UPDATE coupons SET status='blocked' WHERE batch_id=? AND status='unused'", [(int)post('id')])->rowCount(); logit("অব্যবহৃত কুপন বাতিল: {$n}টি"); flash(bn($n) . 'টি অব্যবহৃত কুপন বাতিল হয়েছে।'); go('?p=coupons&id=' . (int)post('id')); }
 
 $now = now();
@@ -38,3 +44,6 @@ echo form('make', [], 'class="card"'), '<h3>নতুন কুপন তৈর�
 [$lim, $pg] = pager((int)val('SELECT COUNT(*) FROM coupon_batches'), ['p' => 'coupons'], 25);
 echo table(['শিট', 'মোট', 'সেলারকে দেওয়া', 'ব্যবহার হয়নি', 'চালু', 'মেয়াদ শেষ', 'বাতিল', ''], array_map(fn($b) => ['<a class="main" href="?p=coupons&id=' . $b['id'] . '"><b>' . h($b['name']) . '</b><small>ক্রমিক ' . bn($b['lo']) . ' থেকে ' . bn($b['hi']) . '<br>' . when($b['created_at']) . '</small></a>', bn($b['qty']), bn($b['sl']), bn($b['u']), bn($b['li']), bn($b['ol']), bn($b['x']), '<div class="ra"><a class="b sm" href="?p=coupons&id=' . $b['id'] . '">খুলুন</a></div>'],
   rows("SELECT b.id,b.name,b.qty,b.created_at,$SUMS FROM coupon_batches b JOIN coupons c ON c.batch_id=b.id GROUP BY b.id,b.name,b.qty,b.created_at ORDER BY b.id DESC$lim")), 'এখনো কোনো কুপন তৈরি হয়নি।'), $pg;
+$dn = (int)val('SELECT COUNT(*) FROM draws'); $wn = (int)val('SELECT COUNT(*) FROM draw_winners');
+if ($t['al'] || $dn) echo '<details class="card warn" style="margin-top:24px"><summary>সব কুপন মুছে শুরু থেকে শুরু করুন</summary><p>মুছে যাবে: <b>', bn((int)$t['al']), 'টি কুপন</b>, যার মধ্যে ', bn((int)$t['ac']), 'টি অ্যাক্টিভ করা। <b>ছাপানো বা কাস্টমারের হাতে থাকা কোনো কুপনই আর কাজ করবে না,</b> কাস্টমারের কার্ড নম্বরও চলে যাবে।</p><p>অর্ডার, ইউজার, পয়েন্ট, রিচার্জ আর সেলারের টাকার হিসাব থেকে যাবে।</p>',
+  form('reset', [], 'data-confirm="সব কুপন চিরতরে মুছে যাবে। প্যানেল থেকে আর ফেরানো যাবে না। মুছবেন?"'), '<label class="chk"><input type="checkbox" name="draws" value="1" checked><span>লাকি ড্র ও বিজয়ীর তালিকাও মুছুন (', bn($dn), 'টি ড্র, ', bn($wn), ' জন বিজয়ী)</span></label>', input('pass', 'আপনার অ্যাডমিন পাসওয়ার্ড', '', 'type="password" required autocomplete="current-password"'), '<button class="danger">সব কুপন মুছুন</button></form></details>';

@@ -37,7 +37,12 @@ var Api = {
   // ফোনে সেভ থাকা কার্ডের মেয়াদ মিলিয়ে নেয়; কিছু বদলালে true
   sync: function () {
     var l = Store.get('cards', []); if (!l.length) return Promise.resolve(false);
-    return Api.call('sync', { cards: l.map(function (c) { return c.card_no; }) }).then(function (r) { return Api.fresh(r.cards); }, function () { return false; });
+    return Api.call('sync', { cards: l.map(function (c) { return c.card_no; }) }).then(function (r) {
+      // দোকান থেকে মুছে ফেলা কার্ড এই ফোন থেকেও সরে যায় (সার্ভার একবারে ২০০টা পর্যন্ত মেলায়)
+      var has = {}, sent = {}, was = Store.get('cards', []); r.cards.forEach(function (c) { has[c.card_no] = 1; }); l.slice(0, 200).forEach(function (c) { sent[c.card_no] = 1; });
+      var left = was.filter(function (c) { return !sent[c.card_no] || has[c.card_no]; }); if (left.length < was.length) Store.set('cards', left);
+      return Api.fresh(r.cards) || left.length < was.length;
+    }, function () { return false; });
   },
   fresh: function (cards) {
     var m = {}, ch = false, l = Store.get('cards', []); cards.forEach(function (c) { m[c.card_no] = c; });
