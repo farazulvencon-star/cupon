@@ -70,7 +70,7 @@ function upgrade_db(): void {
     foreach (['orders' => 'ref_points INT UNSIGNED NOT NULL DEFAULT 0', 'coupons' => 'ref_user_id INT UNSIGNED NULL'] as $t => $c)
       try { q('SELECT ' . strtok($c, ' ') . " FROM $t LIMIT 1")->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE $t ADD COLUMN $c"); }
     q('UPDATE orders SET ref_points=(SELECT COALESCE(SUM(i.ref_points*i.qty),0) FROM order_items i WHERE i.order_id=orders.id) WHERE ref_user_id IS NOT NULL AND ref_points=0');
-    foreach (['ref_buy', 'ref_coupon'] as $k) if (setting($k) === '') q('INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)', [$k, '1']);
+    if (setting('ref_buy') === '') q("INSERT INTO settings (k,v) VALUES ('ref_buy','1') ON DUPLICATE KEY UPDATE v=VALUES(v)");
     q("INSERT INTO settings (k,v) VALUES ('schema','12') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);

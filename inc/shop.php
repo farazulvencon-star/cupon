@@ -66,12 +66,15 @@ function referrer($code, ?int $uid, string $ph): ?int {
   if ((int)$r['id'] === $uid || $r['phone'] === $ph) throw new UserError('নিজের রেফার কোড নিজে ব্যবহার করা যায় না। ঘরটা ফাঁকা রাখুন।');
   return (int)$r['id'];
 }
-// পয়েন্ট দিয়ে কুপন: নতুন কুপন বানিয়ে সঙ্গে সঙ্গে ওই অ্যাকাউন্টের নাম ও মোবাইলে অ্যাক্টিভ হয়
-function points_to_coupons(array $u, int $n): array {
-  if ($n < 1 || $n > 20) throw new UserError('একবারে ১ থেকে ২০টি কুপন নেওয়া যায়।');
-  return tx(function () use ($u, $n) {
-    row('SELECT id FROM users WHERE id=? FOR UPDATE', [$u['id']]); // একসঙ্গে দুইবার চাপলেও পয়েন্টের বেশি খরচ হয় না
-    if (points_of('user_id', $u['id']) < $n) throw new UserError('আপনার এত পয়েন্ট নেই।');
+// পয়েন্ট দিয়ে কুপন: যার যত পয়েন্ট, সে ততগুলো কুপন নিতে পারে। কুপন বানিয়ে সঙ্গে সঙ্গে দেওয়া নাম ও মোবাইলে অ্যাক্টিভ হয়।
+function points_to_coupons(?array $u, ?string $guest, array $in): array {
+  $n = (int)($in['n'] ?? 0); if ($n < 1 || $n > 100) throw new UserError('একবারে ১ থেকে ১০০টি কুপন নেওয়া যায়।');
+  $who = ['name' => text($in['name'] ?? '', 80, 'আপনার নাম লিখুন।'), 'phone' => phone($in['phone'] ?? '')];
+  $uid = $u ? (int)$u['id'] : null; if ($uid) $guest = null; [$col, $id] = $uid ? ['user_id', $uid] : ['guest', $guest];
+  if (!$id) throw new UserError('আপনার এত পয়েন্ট নেই।');
+  return tx(function () use ($u, $uid, $guest, $col, $id, $n, $who) {
+    rows("SELECT id FROM points WHERE $col=? FOR UPDATE", [$id]); // একসঙ্গে দুইবার চাপলেও পয়েন্টের বেশি খরচ হয় না
+    if (points_of($col, $id) < $n) throw new UserError('আপনার এত পয়েন্ট নেই।');
     row("SELECT v FROM settings WHERE k='on_points' FOR UPDATE"); // শিটের ক্রমিক যেন না মেলে
     $b = (int)val("SELECT v FROM settings WHERE k='points_batch'");
     if (!$b) { q('INSERT INTO coupon_batches (name,qty,created_at) VALUES (?,0,?)', ['পয়েন্টের কুপন', now()]); $b = (int)db()->lastInsertId(); q("INSERT INTO settings (k,v) VALUES ('points_batch',?)", [$b]); }
@@ -79,12 +82,13 @@ function points_to_coupons(array $u, int $n): array {
     for ($i = 1; $i <= $n; $i++) {
       do { $code = random_code(); } while (val('SELECT COUNT(*) FROM coupons WHERE code=?', [$code]));
       q('INSERT INTO coupons (batch_id,code,serial) VALUES (?,?,?)', [$b, $code, $sl + $i]);
-      $out[] = activate_coupon($u, ['code' => $code, 'name' => $u['name'], 'phone' => $u['phone']], null, true);
+      $out[] = activate_coupon($u, ['code' => $code] + $who, $guest, true);
     }
+    $more = renew_cards($who['phone'], 0, $out[0]['activated_at'], $out[$n - 1]['expires_at']); // সবগুলোর পরে একবারই
     q('UPDATE coupon_batches SET qty=? WHERE id=?', [$sl + $n, $b]);
-    add_points((int)$u['id'], null, -$n, 'coupon');
-    notify((int)$u['id'], bn($n) . 'টি নতুন কুপন', bn($n) . ' পয়েন্ট দিয়ে ' . bn($n) . 'টি কার্ড নম্বর পেয়েছেন।', 'mycards');
-    return ['cards' => $out];
+    add_points($uid, $guest, -$n, 'coupon');
+    notify($uid, bn($n) . 'টি নতুন কুপন', bn($n) . ' পয়েন্ট দিয়ে ' . bn($n) . 'টি কার্ড নম্বর পেয়েছেন।', 'mycards', $guest);
+    return ['cards' => $out, 'renewed' => $more];
   });
 }
 // অ্যাকাউন্ট খুললে বা লগইন করলে এই ফোন থেকে করা আগের অর্ডার ও খবর সেই অ্যাকাউন্টে যায়; কার্ড যায় শুধু একই মোবাইলের হলে
@@ -238,8 +242,7 @@ function activate_coupon(?array $user, array $in, ?string $guest = null, bool $q
     if ($c['holder_phone'] !== $ph) $bad('এই কুপন আগেই অন্য নম্বর দিয়ে অ্যাক্টিভ করা হয়েছে।');
     return ['code' => $code, 'card_no' => $c['card_no'], 'activated_at' => $c['activated_at'], 'expires_at' => $c['expires_at'], 'again' => true];
   }
-  $ref = setting('on_points') === '1' ? referrer($in['ref'] ?? '', $uid, $ph) : null;
-  [$no, $at, $exp, $more] = tx(function () use ($c, $uid, $guest, $name, $ph, $ref) {
+  [$no, $at, $exp, $more] = tx(function () use ($c, $uid, $guest, $name, $ph, $quiet) {
     $days = min(MAX_DAYS, max(1, (int)setting('coupon_days'))); $at = now(); $exp = date('Y-m-d H:i:s', strtotime("$at +$days days"));
     for ($i = 0; ; $i++) {
       $no = random_digits(10);
@@ -249,12 +252,7 @@ function activate_coupon(?array $user, array $in, ?string $guest = null, bool $q
         break;
       } catch (PDOException $e) { if (!dup($e) || $i > 20) throw $e; }
     }
-    // কোডের মালিকের পয়েন্ট: একটি কুপন একবারই অ্যাক্টিভ হয়, তাই পয়েন্টও একবারই
-    if ($ref && ($rp = (int)setting('ref_coupon'))) {
-      q('UPDATE coupons SET ref_user_id=? WHERE id=?', [$ref, $c['id']]); add_points($ref, null, $rp, 'refc');
-      notify($ref, bn($rp) . ' পয়েন্ট পেয়েছেন', 'আপনার কোড দিয়ে একজন কুপন অ্যাক্টিভ করেছেন।', 'points');
-    }
-    return [$no, $at, $exp, renew_cards($ph, (int)$c['id'], $at, $exp)];
+    return [$no, $at, $exp, $quiet ? [] : renew_cards($ph, (int)$c['id'], $at, $exp)];
   });
   if (!$quiet && ($uid || $guest)) notify($uid, 'কুপন অ্যাক্টিভ হয়েছে', 'আপনার কার্ড নম্বর ' . $no . ($more ? '। আগের ' . bn(count($more)) . 'টি চালু কার্ডের মেয়াদও বেড়েছে।' : ''), 'coupon', $guest);
   return ['code' => $code, 'card_no' => $no, 'activated_at' => $at, 'expires_at' => $exp, 'renewed' => $more];

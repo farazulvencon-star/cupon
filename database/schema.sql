@@ -128,7 +128,7 @@ CREATE TABLE notifications (
   title VARCHAR(120) NOT NULL, body VARCHAR(400) NOT NULL, link VARCHAR(12) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, KEY k_user (user_id, id), KEY k_guest_notifications (guest, user_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- পয়েন্টের খাতা: buy = কেনাকাটা, ref = কোড দিয়ে কেনা, refc = কোড দিয়ে কুপন অ্যাক্টিভ, coupon = কুপন নেওয়া (বিয়োগ), admin = দোকান থেকে
+-- পয়েন্টের খাতা: buy = কেনাকাটা, ref = কোড দিয়ে কেনা, coupon = কুপন নেওয়া (বিয়োগ), admin = দোকান থেকে
 CREATE TABLE points (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL, guest CHAR(64) NULL, amount INT NOT NULL, kind VARCHAR(8) NOT NULL,
   order_id INT UNSIGNED NULL, note VARCHAR(160) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, KEY k_pt_user (user_id, id), KEY k_pt_guest (guest, id), KEY k_pt_order (order_id, kind)
@@ -141,7 +141,7 @@ CREATE TABLE audit (
 INSERT INTO settings (k,v) VALUES
 ('schema','12'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#4A1D52'),('color_accent','#FFB31A'),
 ('delivery_fee','0'),('coupon_days','90'),('coupon_title','কুপন কার্ড আছে?'),('coupon_text','কুপন নম্বর দিয়ে লাকি ড্রয়ের ১০ সংখ্যার কার্ড নম্বর নিন।'),
-('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('on_points','1'),('ref_buy','1'),('ref_coupon','1'),('exclude_winners','1');
+('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('on_points','1'),('ref_buy','1'),('exclude_winners','1');
 INSERT INTO draw_rules (matches,title,prize,chance) VALUES (10,'প্রথম পুরস্কার','',1),(9,'দ্বিতীয় পুরস্কার','',5),(8,'তৃতীয় পুরস্কার','',20);
 INSERT INTO categories (id,name,sort) VALUES (1,'ঘর পরিষ্কার',1),(2,'ব্যক্তিগত যত্ন',2),(3,'রান্নাঘর',3),(4,'কম্বো',4);
 -- নমুনা প্রোডাক্ট: প্যানেল থেকে বদলে নিন

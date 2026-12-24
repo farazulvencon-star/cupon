@@ -29,7 +29,7 @@ function ints(array $r, array $keys): array { foreach ($keys as $k) if ($r[$k] !
 function boot(): array {
   $s = settings();
   return [
-    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','ref_coupon','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners'])),
+    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners'])),
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
     'banners' => rows('SELECT title,sub,color,art,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock','points','ref_points']),
@@ -129,7 +129,7 @@ try {
       if (guest()) q('UPDATE coupons SET guest=? WHERE holder_phone=? AND user_id IS NULL', [guest(), phone($in['phone'] ?? '')]); out($r);
     case 'sync': out(sync_cards($in));
     case 'activate': need('on_coupon'); out(activate_coupon(logged(), $in, guest()));
-    case 'redeem': $u = user(); need('on_points'); need('on_coupon'); throttle('redeem:' . $u['id'], 60, 60); out(points_to_coupons($u, (int)($in['n'] ?? 1)));
+    case 'redeem': $u = logged(); need('on_coupon'); throttle('redeem:' . ($u ? $u['id'] : ip()), 60, 60); out(points_to_coupons($u, guest(), $in));
     case 'seller': $u = user(); need('on_seller'); throttle('seller:' . $u['id'], 10, 60); add_seller($in, (int)$u['id'], 'pending'); out(['ok' => 1]);
   }
   out(['error' => 'অজানা অনুরোধ।'], 404);
