@@ -54,11 +54,11 @@ function draws(): array {
 }
 // প্রতিটি র‍্যাফেলে কোন পুরস্কার কয়বার উঠবে আর কয়বার উঠে গেছে। কত নম্বর ড্রতে উঠবে সেটা অ্যাপে যায় না।
 function plans(array $draws): array {
-  $o = []; $rules = array_column(rows('SELECT matches,title,prize FROM draw_rules'), null, 'matches');
+  $o = []; $rules = prizes();
   $done = []; foreach ($draws as $d) { $b = raffle_base($d['title']); $done[$b] ??= []; if ($d['status'] === 'done') $done[$b][] = raffle_no($d['title']); }
   foreach ($done as $b => $nos) {
     if (!$p = raffle_plan((string)$b)) continue; $w = [];
-    foreach ($p['wins'] as $m => $l) if ($l) $w[] = ['matches' => (int)$m, 'title' => $rules[$m]['title'] ?? '', 'prize' => $rules[$m]['prize'] ?? '', 'times' => count($l), 'given' => count(array_filter($l, fn($n) => $nos && $n <= max($nos)))];
+    foreach ($p['wins'] as $m => $l) if ($l) $w[] = ['matches' => (int)$m, 'title' => $rules[$m]['title'], 'prize' => $rules[$m]['prize'], 'times' => count($l), 'given' => count(array_filter($l, fn($n) => $nos && $n <= max($nos)))];
     $o[] = ['name' => (string)$b, 'total' => $p['total'], 'wins' => $w];
   }
   return $o;
