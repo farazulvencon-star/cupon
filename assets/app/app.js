@@ -127,7 +127,7 @@ setInterval(function () { // হাত দিলে, মাউস রাখল�
   var e = $('.banners'); if (!e || D.boot.banners.length < 2 || document.hidden || B.down || Date.now() < B.hold || $('.pop') || $('.slider:hover') && matchMedia('(hover:hover)').matches || $('.slider :focus-visible')) return;
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   banGo(Math.round(e.scrollLeft / banStep(e)) + 1, true);
-}, 4000);
+}, 2500);
 function filtered() { var q = S.q.trim().toLowerCase(); return D.boot.products.filter(function (p) { return (!S.cat || p.category_id === S.cat) && (!q || p.name.toLowerCase().indexOf(q) >= 0); }); }
 function field(id, l, v, type, ph, extra) { return '<div class="field"><label for="' + id + '">' + l + '</label>' + (type === 'area' ? '<textarea id="' + id + '" rows="3" maxlength="250" placeholder="' + ph + '">' + esc(v) + '</textarea>' : '<input id="' + id + '" type="' + type + '" maxlength="72" placeholder="' + ph + '" value="' + esc(v) + '" ' + (extra || '') + '>') + '</div>'; }
 var ERR = '<p class="err" id="err" role="alert"></p>';
