@@ -48,7 +48,7 @@ function place_recharge(?int $uid, ?string $guest, array $in): array {
       $saw !== (int)$o['price'] ? 'কাস্টমার অ্যাপে দাম দেখেছিল ' . tk($saw) : '', now()]);
   } catch (PDOException $e) { if (dup($e)) throw new UserError('এই TrxID দিয়ে আগেই একটি রিচার্জের অনুরোধ করা হয়েছে।'); throw $e; }
   $id = (int)db()->lastInsertId();
-  if ($uid || $guest) notify($uid, 'রিচার্জের অনুরোধ পেয়েছি', $o['title'] . ', ' . $ph . '। টাকা মিলিয়ে রিচার্জ পাঠানো হবে।', 'recharge', $guest);
+  if ($uid || $guest) notify($uid, 'রিচার্জের অনুরোধ পেয়েছি', $o['title'] . ', ' . $ph . '। টাকা মিলিয়ে রিচার্জ পাঠানো হবে।', 'rhist', $guest);
   return ['id' => $id];
 }
 function set_recharge(int $id, string $to, string $why = ''): void {
@@ -61,8 +61,8 @@ function set_recharge(int $id, string $to, string $why = ''): void {
     $uid = $r['user_id'] ? (int)$r['user_id'] : null; if (!$uid && !$r['guest']) return;
     $d = ($to === 'done' ? (int)$r['points'] : 0) - (int)val("SELECT COALESCE(SUM(amount),0) FROM points WHERE order_id=? AND kind='rech'", [$id]);
     if ($d) add_points($uid, $r['guest'], $d, 'rech', $id);
-    if ($to === 'done') notify($uid, 'রিচার্জ পাঠানো হয়েছে', $r['title'] . ', ' . $r['phone'] . ($d > 0 ? '। ' . bn($d) . ' পয়েন্ট পেয়েছেন।' : ''), 'recharge', $r['guest']);
-    elseif ($to === 'rejected') notify($uid, 'রিচার্জ বাতিল হয়েছে', $r['title'] . ', ' . $r['phone'] . ($why !== '' ? '। কারণ: ' . $why : ''), 'recharge', $r['guest']);
+    if ($to === 'done') notify($uid, 'রিচার্জ পাঠানো হয়েছে', $r['title'] . ', ' . $r['phone'] . ($d > 0 ? '। ' . bn($d) . ' পয়েন্ট পেয়েছেন।' : ''), 'rhist', $r['guest']);
+    elseif ($to === 'rejected') notify($uid, 'রিচার্জ বাতিল হয়েছে', $r['title'] . ', ' . $r['phone'] . ($why !== '' ? '। কারণ: ' . $why : ''), 'rhist', $r['guest']);
   });
 }
 function recharge_on(): bool { return setting('on_recharge') === '1' && setting('bkash_number') !== ''; }

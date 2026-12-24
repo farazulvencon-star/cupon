@@ -25,6 +25,7 @@ var I = {
   info: P + '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.1"/></svg>',
   out: P + '<path d="M10 4H5v16h5M9 12h11M16 8l4 4-4 4"/></svg>',
   mob: P + '<rect x="6.5" y="2.5" width="11" height="19" rx="2.500"/><path d="M12.700 7l-2.700 4.800h4L11.300 16.600"/></svg>',
+  clock: P + '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.300l3.500 2"/></svg>',
   star: P + '<circle cx="12" cy="12" r="9"/><path d="M12 7l1.500 3.200 3.500.5-2.500 2.400.6 3.500L12 14.900l-3.100 1.700.6-3.500L7 10.700l3.500-.5z"/></svg>',
   share: P + '<circle cx="6" cy="12" r="2.600"/><circle cx="17.500" cy="5.500" r="2.600"/><circle cx="17.500" cy="18.500" r="2.600"/><path d="M8.300 10.700l6.900-3.900M8.300 13.300l6.900 3.900"/></svg>',
   dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>'
@@ -79,7 +80,11 @@ function share(id) {
 }
 function offers() { return D.boot.offers || []; }
 function rechs() { return D.me.recharges || []; }
-var OPS = { gp: ['গ্রামীণফোন', '#0A7CC4'], robi: ['রবি', '#D2232A'], airtel: ['এয়ারটেল', '#C2185B'], bl: ['বাংলালিংক', '#E8590C'], tt: ['টেলিটক', '#2E7D32'] };
+var OPS = { gp: ['গ্রামীণফোন', '#0A7CC4', 'GP'], bl: ['বাংলালিংক', '#E8590C', 'BL'], airtel: ['এয়ারটেল', '#C2185B', 'AT'], robi: ['রবি', '#C62828', 'RO'], tt: ['টেলিটক', '#2E7D32', 'TT'] };
+// সিমের লোগো প্যানেল থেকে আপলোড করা থাকলে সেটা, নইলে রঙিন অক্ষর
+function opIcon(k) { var f = (D.boot.op_logos || {})[k], o = OPS[k]; return f ? '<i class="opi pic"><img src="' + SERVER + 'media.php?f=' + esc(f) + '" alt=""></i>' : o ? '<i class="opi" style="background:' + o[1] + '">' + o[2] + '</i>' : '<i class="opi all">' + I.mob + '</i>'; }
+// নামে শুধু সংখ্যা লিখলে "৫০০ টাকা রিচার্জ" দেখায়
+function ofrName(o) { return /^[0-9০-৯]+$/.test(o.title) ? bn(o.title) + ' টাকা রিচার্জ' : o.title; }
 function isSeller() { return D.me.sellers.some(function (s) { return s.ledger; }); }
 function draws() { return D.boot.draws || []; }
 function myWins() { var m = {}; myCards().forEach(function (c) { m[c.card_no] = 1; }); return draws().filter(function (d) { return d.winners.some(function (w) { return m[w.card_no]; }); }); }
@@ -97,7 +102,7 @@ function change(id, n) {
   Store.set('cart', S.cart); return !hit;
 }
 var NEED = { plogin: 1, sellers: 1, sellerform: 1, ledger: 1, profile: 1 }; // শুধু এগুলোতে লগইন লাগে
-var LIVE = { home: 1, orders: 1, coupon: 1, add: 1, mycards: 1, winners: 1, notes: 1, draws: 1, sellers: 1, ledger: 1, account: 1, recharge: 1, points: 1, plogin: 1 }; // নতুন তথ্য এলে যে পাতাগুলো আবার আঁকা যায়
+var LIVE = { home: 1, orders: 1, coupon: 1, add: 1, mycards: 1, winners: 1, notes: 1, draws: 1, sellers: 1, ledger: 1, account: 1, recharge: 1, rhist: 1, points: 1, plogin: 1 }; // নতুন তথ্য এলে যে পাতাগুলো আবার আঁকা যায়
 
 /* চলাচল */
 function cur() { return S.stack[S.stack.length - 1]; }
@@ -375,16 +380,23 @@ var V = {
   },
   // রিচার্জ: অফার বাছা, বিকাশে টাকা পাঠানো, TrxID দেওয়া
   recharge: function () {
-    var l = offers(), has = {}, mine = rechs(); l.forEach(function (o) { if (o.operator) has[o.operator] = 1; }); var ks = Object.keys(OPS).filter(function (k) { return has[k]; }); if (S.op && !has[S.op]) S.op = '';
-    var see = l.filter(function (o) { return !S.op || !o.operator || o.operator === S.op; });
-    return head('মোবাইল রিচার্জ', 1, '') + '<main>' + (ks.length > 1 ? '<div class="chips" style="margin-top:0;margin-bottom:14px"><button data-op=""' + (S.op ? '' : ' class="on"') + '>সব সিম</button>' + ks.map(function (k) { return '<button data-op="' + k + '"' + (S.op === k ? ' class="on"' : '') + '>' + OPS[k][0] + '</button>'; }).join('') + '</div>' : '')
-      + (see.length ? see.map(function (o) { var c = OPS[o.operator]; return '<button class="box ofr" data-go="rbuy" data-a="' + o.id + '"><i style="background:' + (c ? c[1] : 'var(--plum)') + '">' + I.mob + '</i><span class="tx"><b>' + esc(o.title) + '</b><span class="mute">' + (c ? c[0] : 'সব সিম') + (o.details ? '<br>' + esc(o.details) : '') + '</span>' + (on('points') && o.points ? '<span class="ptag">' + bn(o.points) + ' পয়েন্ট</span>' : '') + '</span><b class="price">' + tk(o.price) + '</b></button>'; }).join('') : empty('রিচার্জ শীঘ্রই চালু হচ্ছে', 'অফার এলে এখানেই দেখতে পাবেন।'))
-      + (mine.length ? '<h2>আমার রিচার্জ</h2>' + mine.map(function (r) { return '<div class="box"><div class="row"><b>' + esc(r.title) + '</b><span class="tag' + (r.state === 'done' ? '' : r.state === 'rejected' ? ' bad' : ' gold') + '">' + esc(r.status) + '</span></div><p>' + esc(r.phone) + ', ' + esc(r.operator) + '</p><p class="mute">' + day(r.created_at) + ', TrxID ' + esc(r.trx) + '</p>' + (r.why ? '<p class="err" style="margin:6px 0 0">কারণ: ' + esc(r.why) + '</p>' : '') + '<div class="row" style="margin-top:6px"><span class="price">' + tk(r.price) + '</span>' + (r.points && r.state !== 'rejected' ? '<span class="mute">' + (r.state === 'done' ? bn(r.points) + ' পয়েন্ট পেয়েছেন' : 'রিচার্জ হলে ' + bn(r.points) + ' পয়েন্ট') + '</span>' : '') + '</div></div>'; }).join('') : '') + '</main>';
+    var see = offers().filter(function (o) { return !S.op || !o.operator || o.operator === S.op; }), w = rechs().filter(function (r) { return r.state === 'pending'; }).length;
+    var tile = function (k, n, i) { return '<button data-op="' + k + '"' + ((S.op || '') === k ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + i + '<span>' + n + '</span></button>'; };
+    return head('মোবাইল রিচার্জ', 1, '') + '<main>' + banners() + '<div class="ops">' + tile('', 'সব', '<i class="opi all">' + I.grid + '</i>') + Object.keys(OPS).map(function (k) { return tile(k, k === 'gp' ? 'জিপি' : OPS[k][0], opIcon(k)); }).join('') + '</div>'
+      + '<div class="ask rcx">' + (set('phone') ? '<button class="btn line" data-act="call">' + I.phone + '<span>সাহায্য নিন</span></button>' : '') + '<button class="btn" data-go="rhist">' + I.list + '<span>রিচার্জ হিস্ট্রি</span>' + (w ? '<b class="tag gold">' + bn(w) + '</b>' : '') + '</button></div>'
+      + (set('recharge_note') ? '<p class="rnote">' + I.clock + '<span>' + esc(set('recharge_note')) + '</span></p>' : '')
+      + '<h2 class="ofh">' + (S.op ? OPS[S.op][0] + '-এর অফার' : 'সব অফার') + '</h2>'
+      + (see.length ? see.map(function (o, i) { return '<button class="ofr" style="--i:' + Math.min(i, 8) + '" data-go="rbuy" data-a="' + o.id + '">' + opIcon(o.operator) + '<span class="tx"><b>' + esc(ofrName(o)) + '</b><span class="mute">' + (o.details ? esc(o.details) : o.operator ? OPS[o.operator][0] : 'যেকোনো সিমে') + '</span>' + (on('points') && o.points ? '<span class="ptag">+' + bn(o.points) + ' পয়েন্ট</span>' : '') + '</span><span class="by"><b>' + tk(o.price) + '</b><em>কিনুন</em></span></button>'; }).join('')
+        : offers().length ? empty('এই সিমের অফার এখন নেই', 'অন্য সিম বাছুন, বা পরে আবার দেখুন।') : empty('রিচার্জ শীঘ্রই চালু হচ্ছে', 'অফার এলে এখানেই দেখতে পাবেন।')) + '</main>';
+  },
+  rhist: function () {
+    var l = rechs();
+    return head('রিচার্জ হিস্ট্রি', 1, '') + '<main>' + (l.length ? l.map(function (r) { return '<div class="box rh1">' + opIcon(r.op) + '<div class="tx"><div class="row"><b>' + esc(ofrName(r)) + '</b><span class="tag' + (r.state === 'done' ? '' : r.state === 'rejected' ? ' bad' : ' gold') + '">' + esc(r.status) + '</span></div><p>' + esc(r.phone) + '</p><p class="mute">' + day(r.created_at) + '<br>TrxID ' + esc(r.trx) + '</p>' + (r.why ? '<p class="err" style="margin:6px 0 0">কারণ: ' + esc(r.why) + '</p>' : '') + '<div class="row" style="margin-top:6px"><span class="price">' + tk(r.price) + '</span>' + (r.points && r.state !== 'rejected' ? '<span class="mute">' + (r.state === 'done' ? bn(r.points) + ' পয়েন্ট পেয়েছেন' : 'রিচার্জ হলে ' + bn(r.points) + ' পয়েন্ট') + '</span>' : '') + '</div></div></div>'; }).join('') : empty('এখনো কোনো রিচার্জ করেননি', 'রিচার্জ করলে তার অবস্থা এখানে দেখা যাবে।', '<button class="btn" data-go="recharge">অফার দেখুন</button>')) + '</main>';
   },
   rbuy: function (id) {
     var o = offers().filter(function (x) { return x.id === +id; })[0], u = D.me.user || Store.get('holder', {}); if (!o) return head('মোবাইল রিচার্জ', 1, '') + '<main>' + empty('অফারটি এখন আর নেই', 'টাকা পাঠিয়ে থাকলে আমাদের জানান।', '<button class="btn" data-go="recharge">অন্য অফার দেখুন</button>') + '</main>';
     var no = set('bkash_number'); S.rb = o; // টাকা পাঠাতে গিয়ে অফার বদলালেও এটাই জমা হবে
-    return head('রিচার্জ করুন', 1, '') + '<main><div class="box"><div class="row"><b>' + esc(o.title) + '</b><b class="price">' + tk(o.price) + '</b></div><p class="mute">' + (o.operator ? OPS[o.operator][0] : 'সব সিম') + (o.details ? ', ' + esc(o.details) : '') + (on('points') && o.points ? '<br>রিচার্জ হলে ' + bn(o.points) + ' পয়েন্ট পাবেন' : '') + '</p></div>'
+    return head('রিচার্জ করুন', 1, '') + '<main><div class="box"><div class="rb0">' + opIcon(o.operator) + '<div class="tx"><div class="row"><b>' + esc(ofrName(o)) + '</b><b class="price">' + tk(o.price) + '</b></div><p class="mute">' + (o.operator ? OPS[o.operator][0] : 'সব সিম') + (o.details ? ', ' + esc(o.details) : '') + (on('points') && o.points ? '<br>রিচার্জ হলে ' + bn(o.points) + ' পয়েন্ট পাবেন' : '') + '</p></div></div></div>'
       + '<section class="pcd stp"><h3><i>১</i>বিকাশে টাকা পাঠান</h3><p>নিচের নম্বরে <b>' + esc(set('bkash_how')) + '</b> করুন।</p><div class="row pay"><span><span class="mute">বিকাশ নম্বর</span><b>' + esc(no) + '</b></span><button class="btn line" data-copy="' + esc(no) + '">কপি</button></div><div class="row pay"><span><span class="mute">টাকা</span><b>' + tk(o.price) + '</b></span><button class="btn line" data-copy="' + o.price + '" data-m="টাকার অঙ্ক কপি হয়েছে">কপি</button></div></section>'
       + '<section class="pcd stp"><h3><i>২</i>তথ্য দিয়ে জমা দিন</h3>' + field('phone', 'যে নম্বরে রিচার্জ হবে', u.phone, 'tel', '01XXXXXXXXX') + (o.operator ? '' : '<div class="field"><label for="op">কোন সিম</label><select id="op"><option value="">বাছুন</option>' + Object.keys(OPS).map(function (k) { return '<option value="' + k + '">' + OPS[k][0] + '</option>'; }).join('') + '</select></div>')
       + field('trx', 'বিকাশের TrxID', '', 'text', 'যেমন: DLO7ABC123', 'autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"') + '<p class="mute">টাকা পাঠানোর পর বিকাশের মেসেজে TrxID থাকে।</p>' + ERR + '<button class="btn gold" style="margin-top:12px" data-send data-act="recharge">জমা দিন</button><p class="mute" style="margin-top:10px">' + esc(set('recharge_note')) + '</p></section></main>';
@@ -433,7 +445,7 @@ function copy(t, m) { if (window.Native) Native.copy(t); else if (navigator.clip
 var ACT = {
   recharge: function () {
     var o = S.rb, b = { offer: o.id, price: o.price, operator: $('#op') ? v('op') : o.operator, phone: v('phone'), trx: v('trx') };
-    send(function () { return Api.act('recharge', b); }, function () { document.activeElement.blur(); S.op = ''; S.stack = [{ v: 'home' }, { v: 'recharge' }]; render(); var h = $('main h2'); if (h) h.scrollIntoView(); toast('অনুরোধ জমা হয়েছে'); });
+    send(function () { return Api.act('recharge', b); }, function () { document.activeElement.blur(); S.op = ''; S.stack = [{ v: 'home' }, { v: 'recharge' }, { v: 'rhist' }]; render(); toast('অনুরোধ জমা হয়েছে'); });
   },
   pshare: function () { share(cur().a); }, share: function () { share(); },
   pjoin: function () { S.mode = 'register'; go('plogin'); },
@@ -473,7 +485,7 @@ document.addEventListener('click', function (e) {
   else if (d.add) { var ok = change(d.add, 1); keep(); render(); toast(ok ? 'কার্টে যোগ হয়েছে' : 'স্টকে আর নেই'); }
   else if (d.inc || d.dec) { var k = change(d.inc || d.dec, d.inc ? 1 : -1); keep(); render(); if (!k) toast('স্টকে আর নেই'); }
   else if (d.fav) { var i = S.fav.indexOf(+d.fav); if (i < 0) S.fav.push(+d.fav); else S.fav.splice(i, 1); Store.set('fav', S.fav); render(); toast(i < 0 ? 'পছন্দের তালিকায় যোগ হয়েছে' : 'তালিকা থেকে সরানো হয়েছে'); }
-  else if (d.op !== undefined) { S.op = d.op; render(); }
+  else if (d.op !== undefined) { keep(); S.op = d.op; render(); }
   else if (d.copy) copy(d.copy, d.m);
   else if (ACT[d.act]) ACT[d.act]();
 });

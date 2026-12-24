@@ -35,6 +35,7 @@ function boot(): array {
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock','points','ref_points']),
       rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art,p.images,p.specs,p.points,p.ref_points FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
     'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ints($r, ['matches']), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
+    'op_logos' => (object)array_filter(array_combine(array_keys(OPERATORS), array_map(fn($k) => $s['op_' . $k] ?? '', array_keys(OPERATORS)))),
     'offers' => recharge_on() ? array_map(fn($r) => ints($r, ['id','price','points']), rows('SELECT id,title,operator,details,price,points FROM recharge_offers WHERE active=1 ORDER BY sort,price,id')) : [],
     'draws' => $l = draws(),
     'plans' => plans($l),
@@ -77,7 +78,7 @@ function my_notes(string $col, $id, string $since): array {
   return array_map(fn($n) => ints($n, ['id']), rows("SELECT id,title,body,link,created_at FROM notifications WHERE ($col=? OR (user_id IS NULL AND guest IS NULL AND created_at>=?)) AND (link<>'draws' OR created_at<=?) ORDER BY id DESC LIMIT 50", [$id, $since, date('Y-m-d H:i:s', time() - DRAW_DELAY)]));
 }
 function my_recharges(string $col, $id): array {
-  return array_map(fn($r) => ['id' => (int)$r['id'], 'state' => $r['status'], 'status' => RECHARGE_STATUS[$r['status']] ?? $r['status'], 'operator' => OPERATORS[$r['operator']] ?? ''] + ints($r, ['price','points']), rows("SELECT id,title,operator,phone,price,points,trx,status,why,created_at FROM recharges WHERE $col=? ORDER BY id DESC LIMIT 30", [$id]));
+  return array_map(fn($r) => ['id' => (int)$r['id'], 'state' => $r['status'], 'status' => RECHARGE_STATUS[$r['status']] ?? $r['status'], 'op' => $r['operator'], 'operator' => OPERATORS[$r['operator']] ?? ''] + ints($r, ['price','points']), rows("SELECT id,title,operator,phone,price,points,trx,status,why,created_at FROM recharges WHERE $col=? ORDER BY id DESC LIMIT 30", [$id]));
 }
 function my_points(string $col, $id): array {
   return ['total' => points_of($col, $id), 'log' => array_map(fn($p) => ints($p, ['amount']), rows("SELECT amount,kind,note,created_at FROM points WHERE $col=? ORDER BY id DESC LIMIT 50", [$id]))];
