@@ -36,7 +36,7 @@ if ($S) {
 
   if ($S['status'] === 'approved' || $t['g'] > 0) {
     $prods = ['' => 'প্রোডাক্ট বাছুন']; foreach (rows('SELECT id,name,unit,price,stock FROM products ORDER BY sort,id') as $p) $prods[$p['id']] = trim($p['name'] . ' ' . $p['unit']) . ' (' . tk($p['price']) . ($p['stock'] !== null ? ', স্টক ' . bn($p['stock']) : '') . ')';
-    $bat = ['' => 'কার্ড নেই']; foreach (rows('SELECT id,name,qty FROM coupon_batches ORDER BY id DESC LIMIT 100') as $b) $bat[$b['id']] = $b['name'] . ' (১ থেকে ' . bn($b['qty']) . ')';
+    $bat = ['' => 'কার্ড নেই']; foreach (rows('SELECT b.id,b.name,MIN(c.serial) lo,MAX(c.serial) hi FROM coupon_batches b JOIN coupons c ON c.batch_id=b.id GROUP BY b.id,b.name ORDER BY b.id DESC LIMIT 100') as $b) $bat[$b['id']] = $b['name'] . ' (' . bn($b['lo']) . ' থেকে ' . bn($b['hi']) . ')';
     $keep = $isPost ? [] : ($_POST ?: []); // ভুল হলে ফর্মের লেখা থেকে যায়
     foreach (['give' => ['মাল ও কার্ড দিন', 'হিসাবে তুলুন'], 'return' => ['মাল ও কার্ড ফেরত নিন', 'ফেরত নিন']] as $k => $l) {
       $o = ($keep['kind'] ?? '') === $k ? $keep : []; $g = fn($n, $i = null) => is_scalar($x = $i === null ? ($o[$n] ?? '') : ($o[$n][$i] ?? '')) ? $x : '';

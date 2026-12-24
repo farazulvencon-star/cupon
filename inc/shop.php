@@ -222,11 +222,26 @@ function random_code(): string {
 // ইউজারের লেখা: ছোট হাতের অক্ষর, বাংলা সংখ্যা, ফাঁক সব চলে। আগের শুধু-সংখ্যার কুপনও চলে।
 function code_text($s): string { return strtr(preg_replace('/[^A-Z0-9]/', '', strtoupper(en($s))), ['O' => '0', 'I' => '1', 'L' => '1']); }
 
-function make_coupons(string $name, int $qty): int {
-  if ($qty < 1 || $qty > 5000) throw new UserError('একবারে ১ থেকে ৫০০০টি কুপন বানানো যায়।');
-  return tx(function () use ($name, $qty) {
+const MAX_SERIAL = 9999999;
+function check_start(int $start, int $qty): void { if ($start < 1 || $start + $qty - 1 > MAX_SERIAL) throw new UserError('ক্রমিক ১ থেকে ' . bn(MAX_SERIAL) . '-এর মধ্যে হতে হবে।'); }
+// নতুন শিটের জন্য পরের ফাঁকা ক্রমিক; পয়েন্টের কুপন ছাপা হয় না, তাই ওগুলো বাদ
+function next_serial(): int { return (int)val('SELECT COALESCE(MAX(serial),0)+1 FROM coupons WHERE batch_id<>?', [(int)setting('points_batch')]); }
+// এই ক্রমিকগুলো অন্য কোন শিটে আগেই আছে
+function serial_clash(int $lo, int $hi, int $batch): string { return (string)val('SELECT b.name FROM coupons c JOIN coupon_batches b ON b.id=c.batch_id WHERE c.batch_id<>? AND c.batch_id<>? AND c.serial BETWEEN ? AND ? LIMIT 1', [$batch, (int)setting('points_batch'), $lo, $hi]); }
+// আগের শিটের ক্রমিক অন্য জায়গা থেকে শুরু করা; কোনো কার্ড কাস্টমার বা সেলারের হাতে গেলে আর বদলানো যায় না
+function move_serials(int $batch, int $start): int {
+  return tx(function () use ($batch, $start) {
+    if (!row('SELECT id FROM coupon_batches WHERE id=? FOR UPDATE', [$batch])) throw new UserError('শিট পাওয়া যায়নি।');
+    $s = row('SELECT MIN(serial) lo,COUNT(*) n,SUM(card_no IS NOT NULL OR seller_id IS NOT NULL) used FROM coupons WHERE batch_id=?', [$batch]);
+    if ($s['used'] > 0) throw new UserError('এই শিটের কিছু কার্ড কাস্টমার বা সেলারের হাতে চলে গেছে, তাই ক্রমিক আর বদলানো যায় না।');
+    check_start($start, (int)$s['n']); q('UPDATE coupons SET serial=serial+? WHERE batch_id=?', [$start - (int)$s['lo'], $batch]); return $start + (int)$s['n'] - 1;
+  });
+}
+function make_coupons(string $name, int $qty, int $start = 1): int {
+  if ($qty < 1 || $qty > 5000) throw new UserError('একবারে ১ থেকে ৫০০০টি কুপন বানানো যায়।'); check_start($start, $qty);
+  return tx(function () use ($name, $qty, $start) {
     q('INSERT INTO coupon_batches (name,qty,created_at) VALUES (?,?,?)', [$name, $qty, now()]);
-    $b = (int)db()->lastInsertId(); $left = $qty; $sl = 0;
+    $b = (int)db()->lastInsertId(); $left = $qty; $sl = $start - 1;
     while ($left > 0) {
       $codes = []; while (count($codes) < min(500, $left)) $codes['n' . random_code()] = 1;
       $codes = array_map(fn($c) => substr($c, 1), array_keys($codes));
