@@ -76,8 +76,9 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .popin{position:absolute;top:54px;right:8px;width:250px;background:#fff;border-radius:14px;padding:4px 16px;box-shadow:0 8px 28px rgba(43,18,48,.28)}
 .note{display:block;width:100%;text-align:left;overflow-wrap:anywhere}.note.new{border-color:var(--gold);background:#FFF9EA}
 .pic img{width:100%;height:100%;object-fit:cover;display:block}
-.banners{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px 16px;padding:0 16px;scroll-padding:16px}.banners::-webkit-scrollbar{display:none}
-.banners>*{flex:0 0 90%;width:90%;margin-right:10px;scroll-snap-align:start}.banners>:only-child{flex-basis:100%;width:100%;margin:0}.banners img{aspect-ratio:5/2;object-fit:cover;border-radius:14px;background:#fff;display:block}.banners button img{width:100%}
+.slider{margin-bottom:16px}.banners{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px;scrollbar-width:none;overscroll-behavior-x:contain}.banners::-webkit-scrollbar{display:none}
+.banners>*{flex:0 0 100%;width:100%;margin:0;scroll-snap-align:start;scroll-snap-stop:always}.banners img{aspect-ratio:5/2;object-fit:cover;border-radius:14px;background:#fff;display:block;width:100%}
+.dots{display:flex;justify-content:center;margin:2px 0 -8px}.dots button{width:28px;height:28px;display:flex;align-items:center;justify-content:center}.dots button:before{content:"";width:8px;height:8px;border-radius:5px;background:#C9BBCD;transition:width .2s,background .2s}.dots .on:before{width:22px;background:var(--plum)}
 .pt{margin:0;font-size:24px}.desc{white-space:pre-line}.deliv{margin-top:12px;color:var(--ok);font-weight:600}
 .cno{font-size:21px;line-height:1.7;letter-spacing:.04em;font-variant-numeric:tabular-nums;-webkit-user-select:text;user-select:text}.cno i{font-style:normal;background:var(--gold);border-radius:4px;padding:0 2px}
 .rule{display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.rule strong{font-size:25px;width:46px;color:var(--plum)}.rule+p{padding-top:9px}

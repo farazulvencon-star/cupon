@@ -104,6 +104,30 @@ var SHOPBTN = '<button class="btn" data-tab="home">প্রোডাক্ট �
 function price(p) { return '<span class="price">' + tk(p.price) + (p.old_price ? '<s>' + tk(p.old_price) + '</s>' : '') + '</span>'; }
 function addBtn(p, c) { return !on('shop') ? '' : p.stock !== null && p.stock <= 0 ? '<button class="btn ' + c + '" disabled>স্টক নেই</button>' : '<button class="btn ' + c + '" data-add="' + p.id + '">কার্টে নিন</button>'; }
 function cards(l) { return l.length ? '<div class="grid">' + l.map(function (p) { return '<div class="prod"><button class="pic" data-go="product" data-a="' + p.id + '" aria-label="' + esc(p.name) + '">' + art(p) + '</button><div class="in"><button class="nm" data-go="product" data-a="' + p.id + '">' + esc(p.name) + '</button><small>' + esc(p.unit) + '</small>' + price(p) + addBtn(p, 'sm') + '</div></div>'; }).join('') + '</div>' : empty('কিছু পাওয়া যায়নি', 'অন্য নামে খুঁজুন বা অন্য ক্যাটাগরি দেখুন।'); }
+// ব্যানার: একবারে একটাই, নিজে নিজে ঘোরে। শেষে প্রথমটার একটা কপি থাকে, তাই শেষ থেকে শুরুতে যাওয়াও সামনের দিকেই হয়।
+function banners() {
+  var l = D.boot.banners, n = l.length; if (!n) return '';
+  var one = function (b, copy) { var i = bannerHtml(b, SERVER), x = copy ? ' aria-hidden="true" tabindex="-1"' : ''; return b.link ? '<button data-link="' + esc(b.link) + '"' + x + '>' + i + '</button>' : '<div' + x + '>' + i + '</div>'; };
+  return '<div class="slider"><div class="banners">' + l.map(function (b) { return one(b); }).join('') + (n > 1 ? one(l[0], 1) : '') + '</div>'
+    + (n > 1 ? '<div class="dots">' + l.map(function (b, i) { return '<button data-ban="' + i + '" aria-label="ব্যানার ' + bn(i + 1) + '"></button>'; }).join('') + '</div>' : '') + '</div>';
+}
+var B = { at: 0, hold: 0, down: false, t: 0 };
+function banStep(e) { return e.children.length > 1 ? e.children[1].offsetLeft - e.children[0].offsetLeft : e.clientWidth; }
+function banDots() { Array.prototype.forEach.call(document.querySelectorAll('.dots button'), function (d, i) { d.className = i === B.at ? 'on' : ''; if (i === B.at) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); }); }
+function banGo(i, smooth) { var e = $('.banners'); if (e) e.scrollTo({ left: i * banStep(e), behavior: smooth ? 'smooth' : 'instant' }); }
+function banInit() { var n = D.boot ? D.boot.banners.length : 0; if (!$('.banners')) return; if (B.at >= n) B.at = 0; banGo(B.at); banDots(); }
+document.addEventListener('scroll', function (ev) {
+  var e = ev.target; if (!e.classList || !e.classList.contains('banners')) return;
+  var n = D.boot.banners.length, i = Math.round(e.scrollLeft / banStep(e)); B.at = i % n; banDots();
+  clearTimeout(B.t); B.t = setTimeout(function () { if (e.isConnected && n > 1 && !B.down && Math.round(e.scrollLeft / banStep(e)) >= n) banGo(0); }, 140); // কপিতে পৌঁছালে চুপচাপ আসলটায় ফেরে
+}, true);
+['pointerdown', 'pointerup', 'pointercancel', 'touchend'].forEach(function (k) { document.addEventListener(k, function (e) { if (k === 'pointerdown' ? e.target.closest && e.target.closest('.slider') : B.down) { B.down = k === 'pointerdown' || k === 'pointercancel' && B.down; B.hold = Date.now() + 5000; } if (k === 'touchend') B.down = false; }, true); });
+window.addEventListener('resize', function () { banGo(B.at); });
+setInterval(function () { // হাত দিলে, মাউস রাখলে, মেনু খোলা থাকলে বা অন্য অ্যাপে গেলে থেমে থাকে
+  var e = $('.banners'); if (!e || D.boot.banners.length < 2 || document.hidden || B.down || Date.now() < B.hold || $('.pop') || $('.slider:hover') && matchMedia('(hover:hover)').matches || $('.slider :focus-visible')) return;
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  banGo(Math.round(e.scrollLeft / banStep(e)) + 1, true);
+}, 4000);
 function filtered() { var q = S.q.trim().toLowerCase(); return D.boot.products.filter(function (p) { return (!S.cat || p.category_id === S.cat) && (!q || p.name.toLowerCase().indexOf(q) >= 0); }); }
 function field(id, l, v, type, ph, extra) { return '<div class="field"><label for="' + id + '">' + l + '</label>' + (type === 'area' ? '<textarea id="' + id + '" rows="3" maxlength="250" placeholder="' + ph + '">' + esc(v) + '</textarea>' : '<input id="' + id + '" type="' + type + '" maxlength="72" placeholder="' + ph + '" value="' + esc(v) + '" ' + (extra || '') + '>') + '</div>'; }
 var ERR = '<p class="err" id="err" role="alert"></p>';
@@ -161,7 +185,7 @@ var V = {
     var c = [{ id: 0, name: 'সব' }].concat(D.boot.categories);
     return head((set('logo') ? '<img class="lg" src="' + SERVER + 'media.php?f=' + esc(set('logo')) + '" alt="">' : '') + esc(set('shop_name'))) + '<main><div class="search">' + I.find + '<input id="q" type="search" placeholder="কী কিনতে চান?" aria-label="প্রোডাক্ট খুঁজুন" value="' + esc(S.q) + '"></div>'
       + (set('notice') ? '<p class="demo" style="margin-top:0">' + esc(set('notice')) + '</p>' : '')
-      + (D.boot.banners.length ? '<div class="banners">' + D.boot.banners.map(function (b) { var i = bannerHtml(b, SERVER); return b.link ? '<button data-link="' + esc(b.link) + '">' + i + '</button>' : i; }).join('') + '</div>' : '')
+      + banners()
       + (myWins().some(function (d) { return Store.get('winseen', []).indexOf(d.id) < 0; }) ? '<button class="box sell won" data-go="draws">' + I.gift + '<span><b>অভিনন্দন! আপনার কার্ড জিতেছে</b><br>ফল দেখতে চাপুন</span></button>' : '')
       + (on('coupon') ? '<button class="pcard" data-go="add"><b>' + esc(set('coupon_title')) + '</b><p>' + esc(set('coupon_text')) + '</p><span class="strip">' + esc(set('coupon_btn') || 'কুপন অ্যাক্টিভ করুন') + '</span></button>' : '')
       + '<div class="chips">' + c.map(function (x) { return '<button data-cat="' + x.id + '"' + (S.cat === x.id ? ' class="on"' : '') + '>' + esc(x.name) + '</button>'; }).join('') + '</div><div id="list">' + cards(filtered()) + '</div>'
@@ -284,6 +308,7 @@ function render() {
   if (set('app_off') === '1') { $('#app').innerHTML = head(esc(set('shop_name')), 0, '') + '<main>' + empty('অ্যাপ এখন বন্ধ আছে', esc(set('app_off_msg') || 'কিছুক্ষণ পর আবার আসুন।')) + '</main>'; return; }
   var c = cur(); $('#app').innerHTML = NEED[c.v] && !D.token ? V.auth() : V[c.v](c.a);
   if (c.y) $('main').scrollTop = c.y;
+  banInit();
   if (c.v === 'draws' || c.v === 'winners') Store.set('winseen', myWins().map(function (d) { return d.id; }));
   if (c.v === 'notes' && D.token && D.me.notes.some(function (n) { return !n.seen; })) { var ns = D.me.notes; Api.call('seen').then(function () { ns.forEach(function (n) { n.seen = true; }); }, function () {}); }
 }
@@ -312,6 +337,7 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!(b && b.dataset.act === 'menu')) closeMenu();
   if (!b || b.disabled) return; var d = b.dataset;
   if ('back' in d) back();
+  else if (d.ban) { B.hold = Date.now() + 5000; banGo(+d.ban, true); }
   else if (d.go) go(d.go, d.a);
   else if (d.tab) tab(d.tab);
   else if (d.link) { var m = d.link.split(':'); if (m[0] === 'cat') { S.cat = +m[1]; render(); $('.chips').scrollIntoView(); } else if (m[0] === 'pro') go('product', m[1]); else if (m[0] === 'fb') (set('facebook_url') && ACT.fb()); else if (m[0] === 'coupon') tab('coupon'); else if (V[m[0]]) go(m[0]); }
