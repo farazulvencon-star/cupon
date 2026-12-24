@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 12;
+const SCHEMA = 13;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -72,6 +72,12 @@ function upgrade_db(): void {
     q('UPDATE orders SET ref_points=(SELECT COALESCE(SUM(i.ref_points*i.qty),0) FROM order_items i WHERE i.order_id=orders.id) WHERE ref_user_id IS NOT NULL AND ref_points=0');
     if (setting('ref_buy') === '') q("INSERT INTO settings (k,v) VALUES ('ref_buy','1') ON DUPLICATE KEY UPDATE v=VALUES(v)");
     q("INSERT INTO settings (k,v) VALUES ('schema','12') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 13) { // রিচার্জ
+    db()->exec("CREATE TABLE IF NOT EXISTS recharge_offers ( id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, title VARCHAR(120) NOT NULL, operator VARCHAR(8) NOT NULL DEFAULT '', details VARCHAR(250) NOT NULL DEFAULT '', price INT UNSIGNED NOT NULL, points INT UNSIGNED NOT NULL DEFAULT 0, sort INT NOT NULL DEFAULT 0, active TINYINT NOT NULL DEFAULT 1 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    db()->exec("CREATE TABLE IF NOT EXISTS recharges ( id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL, guest CHAR(64) NULL, offer_id INT UNSIGNED NULL, title VARCHAR(120) NOT NULL, operator VARCHAR(8) NOT NULL, phone CHAR(11) NOT NULL, price INT UNSIGNED NOT NULL, points INT UNSIGNED NOT NULL DEFAULT 0, trx VARCHAR(20) NOT NULL, trx_key VARCHAR(20) NULL UNIQUE, status VARCHAR(10) NOT NULL DEFAULT 'pending', note VARCHAR(160) NOT NULL DEFAULT '', why VARCHAR(160) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, done_at DATETIME NULL, KEY k_rc_status (status, id), KEY k_rc_user (user_id, id), KEY k_rc_guest (guest, id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    foreach (['on_recharge' => '1', 'bkash_how' => 'সেন্ড মানি', 'recharge_note' => 'টাকা মিলে গেলে ৩০ মিনিটের মধ্যে রিচার্জ পাবেন।'] as $k => $x) if (setting($k) === '') q('INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)', [$k, $x]);
+    q("INSERT INTO settings (k,v) VALUES ('schema','13') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}

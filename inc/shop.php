@@ -34,6 +34,39 @@ function place_order(?array $user, array $in, ?string $guest = null): array {
     return ['id' => $oid];
   });
 }
+/* ---------- রিচার্জ ---------- */
+// কাস্টমার বিকাশে টাকা পাঠিয়ে TrxID দেয়, দোকান মিলিয়ে দেখে হাতে রিচার্জ পাঠায়
+function place_recharge(?int $uid, ?string $guest, array $in): array {
+  $o = row('SELECT * FROM recharge_offers WHERE id=?', [(int)($in['offer'] ?? 0)]); // লুকানো অফারও নেয়: কেউ টাকা পাঠিয়ে ফেলার পর লুকানো হতে পারে
+  if (!$o) throw new UserError('এই অফারটি আর নেই। টাকা পাঠিয়ে থাকলে দোকানে যোগাযোগ করুন।');
+  $op = $o['operator'] ?: (is_string($in['operator'] ?? null) ? $in['operator'] : ''); if (!isset(OPERATORS[$op])) throw new UserError('কোন সিম, সেটা বাছুন।');
+  $ph = phone($in['phone'] ?? ''); $trx = preg_replace('/[^A-Z0-9]/', '', strtoupper(en($in['trx'] ?? '')));
+  if (!preg_match('/^[A-Z0-9]{8,12}$/', $trx)) throw new UserError('বিকাশের TrxID ঠিকমতো লিখুন। টাকা পাঠানোর পর বিকাশের মেসেজে এটা থাকে।');
+  if ($uid) $guest = null; $saw = (int)($in['price'] ?? $o['price']);
+  try {
+    q('INSERT INTO recharges (user_id,guest,offer_id,title,operator,phone,price,points,trx,trx_key,note,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [$uid, $guest, $o['id'], $o['title'], $op, $ph, $o['price'], setting('on_points') === '1' ? $o['points'] : 0, $trx, $trx,
+      $saw !== (int)$o['price'] ? 'কাস্টমার অ্যাপে দাম দেখেছিল ' . tk($saw) : '', now()]);
+  } catch (PDOException $e) { if (dup($e)) throw new UserError('এই TrxID দিয়ে আগেই একটি রিচার্জের অনুরোধ করা হয়েছে।'); throw $e; }
+  $id = (int)db()->lastInsertId();
+  if ($uid || $guest) notify($uid, 'রিচার্জের অনুরোধ পেয়েছি', $o['title'] . ', ' . $ph . '। টাকা মিলিয়ে রিচার্জ পাঠানো হবে।', 'recharge', $guest);
+  return ['id' => $id];
+}
+function set_recharge(int $id, string $to, string $why = ''): void {
+  if (!isset(RECHARGE_STATUS[$to])) throw new UserError('ভুল স্ট্যাটাস।');
+  tx(function () use ($id, $to, $why) {
+    $r = row('SELECT * FROM recharges WHERE id=? FOR UPDATE', [$id]); if (!$r) throw new UserError('রিচার্জের অনুরোধ পাওয়া যায়নি।'); if ($r['status'] === $to) return;
+    // বাতিল হলে TrxID ছেড়ে দেয়, যাতে ভুল নম্বর দিয়ে থাকলে আসল কাস্টমার আবার অনুরোধ করতে পারে
+    try { q('UPDATE recharges SET status=?,trx_key=?,why=?,done_at=? WHERE id=?', [$to, $to === 'rejected' ? null : $r['trx'], $to === 'rejected' ? $why : '', $to === 'pending' ? null : now(), $id]); }
+    catch (PDOException $e) { if (dup($e)) throw new UserError('এই TrxID দিয়ে এর মধ্যে আরেকটি অনুরোধ হয়েছে।'); throw $e; }
+    $uid = $r['user_id'] ? (int)$r['user_id'] : null; if (!$uid && !$r['guest']) return;
+    $d = ($to === 'done' ? (int)$r['points'] : 0) - (int)val("SELECT COALESCE(SUM(amount),0) FROM points WHERE order_id=? AND kind='rech'", [$id]);
+    if ($d) add_points($uid, $r['guest'], $d, 'rech', $id);
+    if ($to === 'done') notify($uid, 'রিচার্জ পাঠানো হয়েছে', $r['title'] . ', ' . $r['phone'] . ($d > 0 ? '। ' . bn($d) . ' পয়েন্ট পেয়েছেন।' : ''), 'recharge', $r['guest']);
+    elseif ($to === 'rejected') notify($uid, 'রিচার্জ বাতিল হয়েছে', $r['title'] . ', ' . $r['phone'] . ($why !== '' ? '। কারণ: ' . $why : ''), 'recharge', $r['guest']);
+  });
+}
+function recharge_on(): bool { return setting('on_recharge') === '1' && setting('bkash_number') !== ''; }
+
 /* ---------- পয়েন্ট ---------- */
 // প্রতিটি জমা ও খরচ আলাদা সারি, মোট = যোগফল। ১ পয়েন্ট = ১টি কুপন।
 function point_num($v): int { $n = small_int($v, 'পয়েন্ট'); if ($n > 1000) throw new UserError('একটি পণ্যে সর্বোচ্চ ১০০০ পয়েন্ট দেওয়া যায়।'); return $n; }
@@ -96,6 +129,7 @@ function claim_guest(int $uid, string $ph, ?string $guest): void {
   if ($guest === null) return;
   tx(function () use ($uid, $ph, $guest) {
     q('UPDATE orders SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
+    q('UPDATE recharges SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
     q('UPDATE points SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
     q('UPDATE coupons SET user_id=?,guest=NULL WHERE guest=? AND holder_phone=? AND user_id IS NULL', [$uid, $guest, $ph]);
     q('UPDATE notifications SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);

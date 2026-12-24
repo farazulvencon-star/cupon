@@ -29,12 +29,13 @@ function ints(array $r, array $keys): array { foreach ($keys as $k) if ($r[$k] !
 function boot(): array {
   $s = settings();
   return [
-    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners'])),
+    'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','bkash_number','bkash_how','recharge_note','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners'])),
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
     'banners' => rows('SELECT title,sub,color,art,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock','points','ref_points']),
       rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art,p.images,p.specs,p.points,p.ref_points FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
     'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ints($r, ['matches']), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
+    'offers' => recharge_on() ? array_map(fn($r) => ints($r, ['id','price','points']), rows('SELECT id,title,operator,details,price,points FROM recharge_offers WHERE active=1 ORDER BY sort,price,id')) : [],
     'draws' => $l = draws(),
     'plans' => plans($l),
   ];
@@ -75,18 +76,21 @@ function my_orders(string $col, $id): array {
 function my_notes(string $col, $id, string $since): array {
   return array_map(fn($n) => ints($n, ['id']), rows("SELECT id,title,body,link,created_at FROM notifications WHERE ($col=? OR (user_id IS NULL AND guest IS NULL AND created_at>=?)) AND (link<>'draws' OR created_at<=?) ORDER BY id DESC LIMIT 50", [$id, $since, date('Y-m-d H:i:s', time() - DRAW_DELAY)]));
 }
+function my_recharges(string $col, $id): array {
+  return array_map(fn($r) => ['id' => (int)$r['id'], 'state' => $r['status'], 'status' => RECHARGE_STATUS[$r['status']] ?? $r['status'], 'operator' => OPERATORS[$r['operator']] ?? ''] + ints($r, ['price','points']), rows("SELECT id,title,operator,phone,price,points,trx,status,why,created_at FROM recharges WHERE $col=? ORDER BY id DESC LIMIT 30", [$id]));
+}
 function my_points(string $col, $id): array {
   return ['total' => points_of($col, $id), 'log' => array_map(fn($p) => ints($p, ['amount']), rows("SELECT amount,kind,note,created_at FROM points WHERE $col=? ORDER BY id DESC LIMIT 50", [$id]))];
 }
 // অ্যাকাউন্ট ছাড়া ফোনের অর্ডার ও নোটিফিকেশন; কোনটা দেখা হয়েছে সেটা ফোনেই থাকে
 function guest_state(): array {
-  $g = guest() ?? ''; return ['orders' => $g ? my_orders('guest', $g) : [], 'notes' => my_notes('guest', $g, date('Y-m-d H:i:s', time() - 30 * 86400)), 'points' => $g ? my_points('guest', $g) : ['total' => 0, 'log' => []]];
+  $g = guest() ?? ''; return ['orders' => $g ? my_orders('guest', $g) : [], 'notes' => my_notes('guest', $g, date('Y-m-d H:i:s', time() - 30 * 86400)), 'points' => $g ? my_points('guest', $g) : ['total' => 0, 'log' => []], 'recharges' => $g ? my_recharges('guest', $g) : []];
 }
 function state(array $u): array {
   $id = (int)$u['id']; $orders = my_orders('user_id', $id);
   $notes = array_map(fn($n) => $n + ['seen' => $n['id'] <= $u['notes_seen']], my_notes('user_id', $id, $u['created_at']));
   return [
-    'user' => ['name' => $u['name'], 'phone' => $u['phone'], 'addr' => $u['addr'], 'ref' => setting('on_points') === '1' ? ref_code($u) : ''], 'points' => my_points('user_id', $id),
+    'user' => ['name' => $u['name'], 'phone' => $u['phone'], 'addr' => $u['addr'], 'ref' => setting('on_points') === '1' ? ref_code($u) : ''], 'points' => my_points('user_id', $id), 'recharges' => my_recharges('user_id', $id),
     'orders' => $orders, 'notes' => $notes,
     'coupons' => array_map(fn($c) => $c + ['live' => $c['status'] === 'active' && $c['expires_at'] > now()], rows("SELECT code,card_no,status,activated_at,expires_at FROM coupons WHERE user_id=? ORDER BY activated_at DESC,id DESC", [$id])),
     'sellers' => array_map(function ($s) { $s['id'] = (int)$s['id']; $s['ledger'] = $s['status'] === 'approved' ? seller_ledger($s['id']) : null; $s['status'] = SELLER_STATUS[$s['status']] ?? $s['status']; return $s; }, rows('SELECT id,shop,owner,phone,addr,status,created_at FROM sellers WHERE user_id=? ORDER BY id DESC', [$id])),
@@ -129,6 +133,8 @@ try {
       if (guest()) q('UPDATE coupons SET guest=? WHERE holder_phone=? AND user_id IS NULL', [guest(), phone($in['phone'] ?? '')]); out($r);
     case 'sync': out(sync_cards($in));
     case 'activate': need('on_coupon'); out(activate_coupon(logged(), $in, guest()));
+    case 'recharge': $u = logged(); if (setting('app_off') === '1' || !recharge_on()) throw new UserError('রিচার্জ এখন বন্ধ আছে। টাকা পাঠিয়ে থাকলে দোকানে যোগাযোগ করুন।');
+      $key = 'rech:' . ($u ? $u['id'] : ip()); throttle_check($key, 30, 60); $r = place_recharge($u ? (int)$u['id'] : null, guest(), $in); throttle_hit($key); out($r);
     case 'redeem': $u = logged(); need('on_coupon'); throttle('redeem:' . ($u ? $u['id'] : ip()), 60, 60); out(points_to_coupons($u, guest(), $in));
     case 'seller': $u = user(); need('on_seller'); throttle('seller:' . $u['id'], 10, 60); add_seller($in, (int)$u['id'], 'pending'); out(['ok' => 1]);
   }

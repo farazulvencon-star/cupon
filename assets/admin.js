@@ -51,3 +51,8 @@ document.querySelectorAll('.bform').forEach(function (f) {
   };
   up(); f.addEventListener('input', up); f.addEventListener('change', up);
 });
+// রিচার্জের অপেক্ষমাণ পাতা মিনিটে একবার নিজে নতুন হয়; কেউ কিছু লিখতে থাকলে হয় না
+if (document.querySelector('[data-auto]')) setInterval(function () {
+  if (document.hidden || document.querySelector('.rc details[open]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.querySelector('button:disabled')) return;
+  location.reload();
+}, 60000);

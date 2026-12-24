@@ -5,7 +5,7 @@ var Store = {
   get: function (k, d) { try { var v = window.Native ? Native.get(k) : localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set: function (k, v) { v = JSON.stringify(v); try { if (window.Native) Native.set(k, v); else localStorage.setItem(k, v); } catch (e) {} }
 };
-var EMPTY = { user: null, orders: [], notes: [], coupons: [], sellers: [], points: { total: 0, log: [] } };
+var EMPTY = { user: null, orders: [], notes: [], coupons: [], sellers: [], points: { total: 0, log: [] }, recharges: [] };
 var D = { boot: Store.get('boot', null), me: Store.get('me', EMPTY), token: Store.get('token', '') };
 // লগইন ছাড়া এই ফোনকে চেনার গোপন চাবি: এতেই নিজের অর্ডার আর নোটিফিকেশন আসে
 D.guest = Store.get('guest', '');
@@ -30,7 +30,7 @@ var Api = {
     var t = D.token;
     return Api.call(t ? 'state' : 'guest').then(function (s) {
       if (D.token !== t) return; // মাঝপথে লগইন বা লগআউট হয়েছে
-      if (!t) { var k = Store.get('noteseen', 0); s.notes.forEach(function (n) { n.seen = n.id <= k; }); s = { user: null, orders: s.orders, notes: s.notes, coupons: [], sellers: [], points: s.points }; }
+      if (!t) { var k = Store.get('noteseen', 0); s.notes.forEach(function (n) { n.seen = n.id <= k; }); s = { user: null, orders: s.orders, notes: s.notes, coupons: [], sellers: [], points: s.points, recharges: s.recharges }; }
       D.me = s; Store.set('me', s);
     });
   },
