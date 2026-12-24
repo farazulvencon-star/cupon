@@ -182,3 +182,5 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .top .lg{border-radius:0}.top .wm{height:30px;width:auto;display:block}.wait .wm{width:150px;height:auto;display:block;margin:0 auto 18px}
 .badge{background:var(--plum);color:#fff}.pchip svg{color:#FF5A55}.opt.first i,.pcard .strip{background:#fff;color:var(--plum)}.pcard input.strip{color:var(--ink)}
 .cells .hit{background:var(--plum);color:#fff}.yt i,.vdd summary svg,.ofr em{background:var(--plum);color:#fff}.ofr .by b,.pp b{color:var(--ink)}.price{color:var(--ink)}.btn:active{background:var(--ink);color:#fff}
+
+.lite .tag.gold,.lite .opt.first i{color:var(--plum);box-shadow:inset 0 0 0 1.5px var(--plum)}.lite button:focus-visible{outline-color:var(--plum)}

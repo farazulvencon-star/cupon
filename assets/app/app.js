@@ -464,6 +464,7 @@ function theme() {
   if (hex.test(set('color_main'))) r.setProperty('--plum', set('color_main'));
   if (hex.test(set('color_accent'))) { // দ্বিতীয় রং হালকা হলে তার ওপর লেখা কালো, গাঢ় হলে সাদা
     var c = parseInt(set('color_accent').slice(1), 16); r.setProperty('--gold', set('color_accent')); r.setProperty('--ongold', (c >> 16) * .299 + (c >> 8 & 255) * .587 + (c & 255) * .114 > 150 ? '#151313' : '#fff');
+    document.body.classList.toggle('lite', (c >> 16) * .299 + (c >> 8 & 255) * .587 + (c & 255) * .114 > 225); // দ্বিতীয় রং সাদা হলে লেবেলে দাগ টানা হয়, নইলে সাদার ওপর হারিয়ে যায়
   }
   document.title = set('shop_name');
   if (set('logo')) { var l = $('link[rel=icon]') || document.head.appendChild(document.createElement('link')); l.rel = 'icon'; l.href = SERVER + 'media.php?f=' + set('logo'); }
