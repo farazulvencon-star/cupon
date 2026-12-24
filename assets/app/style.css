@@ -78,7 +78,7 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .note{display:block;width:100%;text-align:left;overflow-wrap:anywhere}.note.new{border-color:var(--plum);background:var(--soft)}
 .pic img{width:100%;height:100%;object-fit:cover;display:block}
 .slider{margin-bottom:16px}.banners{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px;scrollbar-width:none;overscroll-behavior-x:contain}.banners::-webkit-scrollbar{display:none}
-.banners>*{flex:0 0 100%;width:100%;margin:0;scroll-snap-align:start;scroll-snap-stop:always}.banners img{aspect-ratio:5/2;object-fit:cover;border-radius:14px;background:#fff;display:block;width:100%}
+.banners>*{flex:0 0 100%;width:100%;margin:0;scroll-snap-align:start;scroll-snap-stop:always}.banners img{aspect-ratio:15/8;object-fit:cover;border-radius:14px;background:#fff;display:block;width:100%}
 .dots{display:flex;justify-content:center;margin:2px 0 -8px}.dots button{width:28px;height:28px;display:flex;align-items:center;justify-content:center}.dots button:before{content:"";width:8px;height:8px;border-radius:5px;background:#CFC8C8;transition:width .2s,background .2s}.dots .on:before{width:22px;background:var(--plum)}
 .pt{margin:0;font-size:24px}.desc{white-space:pre-line}.deliv{margin-top:12px;color:var(--ok);font-weight:600}
 .cno{font-size:21px;line-height:1.7;letter-spacing:.04em;font-variant-numeric:tabular-nums;-webkit-user-select:text;user-select:text}.cno i{font-style:normal;background:var(--gold);border-radius:4px;padding:0 2px}
@@ -127,7 +127,7 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .quick i{width:56px;height:56px;border-radius:50%;background:var(--c);color:var(--f,#fff);box-shadow:0 3px 0 var(--e),0 5px 9px rgba(0,0,0,.22);display:flex;align-items:center;justify-content:center;transition:transform .08s,box-shadow .08s}.quick svg{width:30px;height:30px;display:block}.quick button:active i{transform:translateY(3px);box-shadow:0 0 0 var(--e),0 1px 3px rgba(0,0,0,.25)}
 .quick .c1,.quick .c3,.quick .c5{--c:var(--plum);--e:#8E0100}.quick .c2,.quick .c4{--c:#1F1C1C;--e:#000}
 @media(hover:hover){.quick button:hover i{filter:brightness(1.1)}}@media(prefers-reduced-motion:reduce){.quick i{transition:none}}
-@media(min-width:480px) and (max-height:760px){.quick{margin-bottom:12px}.banners .tban,.banners img{aspect-ratio:7/2}.slider~.pcard .strip{height:46px}} /* খাটো স্ক্রিনে কুপনের কার্ডও যেন এক নজরে দেখা যায় */
+@media(min-width:480px) and (max-height:760px){.quick{margin-bottom:12px}.banners .tban,.banners img{aspect-ratio:3}.banners .tban{padding:10px 0 10px 18px}.banners .tban b{font-size:26px}.banners .tban .tx span{font-size:15px;margin-top:2px}.banners .tban i{margin-top:6px;font-size:14px;padding:3px 14px}.banners .bart{width:30%;margin-right:5%}.slider~.pcard .strip{height:46px}} /* খাটো স্ক্রিনে কুপনের কার্ডও যেন এক নজরে দেখা যায় */
 .cats{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cats button{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;text-align:left;padding-bottom:12px}.cats .pic{display:flex;aspect-ratio:10/7;overflow:hidden;align-items:center;justify-content:center;margin-bottom:9px;color:var(--mute)}.cats .pic>svg:not([preserveAspectRatio]){width:40px;height:40px}.cats b,.cats .mute{display:block;padding:0 13px;overflow-wrap:anywhere}
 
 /* ---------- প্রোডাক্টের পাতা ---------- */
