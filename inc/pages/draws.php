@@ -1,23 +1,34 @@
 <?php
 // একই নামের ড্রগুলো মিলে একটি র‍্যাফেল: "Bg", "Bg (২)", "Bg (৩)" মানে Bg র‍্যাফেলের ১, ২ ও ৩ নম্বর ড্র
 if ($do === 'rules') {
-  $new = []; $sum = 0;
+  $new = []; $sum = 0; $alls = 0; $had = array_column(rows('SELECT * FROM draw_rules'), null, 'matches');
   foreach ((array)($_POST['m'] ?? []) as $i => $m) {
     $m = (int)digits($m); $t = text($_POST['t'][$i] ?? '', 80); if (!$m && $t === '') continue;
     if ($m < 1 || $m > 10) throw new UserError('মিল ১ থেকে ১০-এর মধ্যে দিন।');
     if (isset($new[$m])) throw new UserError(bn($m) . ' মিলের নিয়ম দুইবার দেওয়া হয়েছে।');
     if ($t === '') throw new UserError(bn($m) . ' মিলের পুরস্কারের নাম লিখুন।');
-    $c = str_replace(['%', ',', ' '], '', en(trim((string)($_POST['c'][$i] ?? '')))); if ($c === '') $c = '0'; $every = 0;
-    if (($_POST['u'][$i] ?? '') === 'n') {
+    $c = str_replace(['%', ',', ' '], '', en(trim((string)($_POST['c'][$i] ?? '')))); if ($c === '') $c = '0'; $every = 0; $plan = ''; $dates = [];
+    $u = $_POST['u'][$i] ?? ''; if ($u === 'n' && $c === '1') $u = 'all'; // "১ ড্রতে একবার" মানে প্রতি ড্রতে
+    if ($u === 'all') { $plan = 'all'; $c = '0'; if (++$alls > 1) throw new UserError('"প্রতি ড্রতে" শুধু একটা পুরস্কারে দেওয়া যায়, কারণ এক ড্রতে একটাই নম্বর ওঠে।'); }
+    elseif ($u === 'date') {
+      $plan = 'date'; $c = '0'; $was = isset($had[$m]) ? rule_dates($had[$m]) : [];
+      foreach ((array)($_POST['d'][$i] ?? []) as $x) {
+        if (!is_string($x) || ($x = trim($x)) === '') continue; $o = DateTime::createFromFormat('Y-m-d', $x);
+        if (!$o || $o->format('Y-m-d') !== $x) throw new UserError(bn($m) . ' মিলের তারিখ ঠিক নেই।');
+        if ($x < date('Y-m-d') && !in_array($x, $was, true)) throw new UserError(bn($m) . ' মিলের একটা তারিখ পেরিয়ে গেছে। আজ বা সামনের তারিখ দিন।');
+        $dates[$x] = $x;
+      }
+      if (count($dates) > 60) throw new UserError('একটা পুরস্কারে সর্বোচ্চ ৬০টি তারিখ দেওয়া যায়।'); sort($dates);
+    } elseif ($u === 'n') {
       if (!ctype_digit($c) || strlen($c) > 9 || $c < 1 || $c > 100000000) throw new UserError(bn($m) . ' মিলের ঘরে কত ড্রতে একবার হবে সেটা পূর্ণ সংখ্যায় লিখুন, যেমন 365।');
       $every = (int)$c; $c = 100 / $every;
     } elseif (!is_numeric($c) || $c < 0 || $c > 100) throw new UserError('শতাংশ ০ থেকে ১০০-এর মধ্যে দিন। ১-এর কম হলে 0.5 বা 0.01-এর মতো লিখুন।');
     elseif ($c > 0 && $c < 0.0000001) throw new UserError('শতাংশ এত ছোট হলে "কত ড্রতে একবার" বেছে সংখ্যায় লিখুন।');
-    $new[$m] = $r = ['matches' => $m, 'title' => $t, 'prize' => text($_POST['z'][$i] ?? '', 150), 'chance' => number_format((float)$c, 7, '.', ''), 'every_n' => $every]; $sum += odds($r);
+    $new[$m] = $r = ['matches' => $m, 'title' => $t, 'prize' => text($_POST['z'][$i] ?? '', 150), 'chance' => number_format((float)$c, 7, '.', ''), 'every_n' => $every, 'plan' => $plan, 'dates' => implode(',', $dates)]; $sum += odds($r);
   }
   if (!$new) throw new UserError('অন্তত একটি নিয়ম রাখুন।');
   if ($sum > ODDS + 10) throw new UserError('সব সম্ভাবনার যোগফল ১০০%-এর বেশি হয়ে গেছে।');
-  tx(function () use ($new) { q('DELETE FROM draw_rules'); foreach ($new as $r) q('INSERT INTO draw_rules (matches,title,prize,chance,every_n) VALUES (?,?,?,?,?)', array_values($r)); });
+  tx(function () use ($new) { q('DELETE FROM draw_rules'); foreach ($new as $r) q('INSERT INTO draw_rules (matches,title,prize,chance,every_n,plan,dates) VALUES (?,?,?,?,?,?,?)', array_values($r)); });
   krsort($new); logit('ড্রয়ের নিয়ম: ' . implode('; ', array_map(fn($r) => $r['matches'] . ' মিল ' . odds_text($r), $new))); flash('নিয়ম সেভ হয়েছে।'); go('?p=draws&v=rules');
 }
 if ($do === 'add') {
@@ -68,18 +79,26 @@ if ($v === 'winners') {
   return;
 }
 if ($v === 'rules') {
-$rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC'); $rest = max(0, 100 - array_sum(array_map('odds', $rules)) * 100 / ODDS);
+$rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC'); $rest = max(0, 100 - array_sum(array_map('odds', $rules)) * 100 / ODDS); $daily = array_values(array_filter($rules, fn($r) => $r['plan'] === 'all'))[0] ?? null;
 // স্বাভাবিকভাবেই কতজনের সবচেয়ে কম স্তরের মিল হয়ে যাবে তার হিসাব
 $min = min(array_column($rules, 'matches') ?: [10]); $pr = 0.1 ** ($min - 1) / 9; // প্রথম সংখ্যা ১ থেকে ৯, বাকিগুলো ০ থেকে ৯
-echo '<p class="help"><b>প্রথম সংখ্যা থেকে সিরিয়ালি মিলতে হবে।</b> যেখানে প্রথম অমিল, সেখানেই গোনা শেষ, পরে মিললেও ধরা হয় না। যেমন ড্র নম্বর 12345 হলে 12399 কার্ডের ৩ মিল, আর 92345 কার্ডের ০ মিল। এখনকার হিসাবে <b>', pct($rest), '</b> ড্রতে কেউ জিতবে না।</p><details class="card"><summary>সম্ভাবনা দুইভাবে লেখা যায়</summary><p><b>শতাংশে:</b> 1-এর নিচেও লেখা যায়, যেমন 0.5 বা 0.01।</p><p><b>কত ড্রতে একবার:</b> সরাসরি সংখ্যা লিখুন। প্রতিদিন একটা ড্র হলে 365 মানে গড়ে বছরে একবার, সপ্তাহে একটা হলে 52।</p><p><small>এটা গড় হিসাব। প্রতি ড্রতে নতুন করে ভাগ্য ঠিক হয়, তাই কোনো বছর একবারও না হতে পারে, আবার দুইবারও হতে পারে।</small></p></details>';
-if ($n * $pr > 0.5) echo '<p class="flash bad">এখন ', bn($n), 'টি কার্ড আছে, তাই ', bn($min), ' মিল এমনিতেই প্রায় প্রতি ড্রতে কয়েকজনের হয়ে যাবে। শতাংশ ঠিক রাখতে সবচেয়ে কম মিলের নিয়মটা বাড়ান।</p>';
+echo '<p class="help"><b>প্রথম সংখ্যা থেকে সিরিয়ালি মিলতে হবে।</b> যেখানে প্রথম অমিল, সেখানেই গোনা শেষ, পরে মিললেও ধরা হয় না। যেমন ড্র নম্বর 12345 হলে 12399 কার্ডের ৩ মিল, আর 92345 কার্ডের ০ মিল। ', $daily ? 'প্রতি ড্রতেই পুরস্কার উঠবে।' : 'তারিখ বসানো ড্র বাদে <b>' . pct($rest) . '</b> ড্রতে কেউ জিতবে না।', '</p><details class="card"><summary>কোন পুরস্কার কখন উঠবে, কীভাবে ঠিক করবেন</summary><p><b>প্রতি ড্রতে:</b> প্রতিদিনের পুরস্কার। অন্য কোনো বড় পুরস্কার না উঠলে প্রতি ড্রতে এটাই ওঠে।</p><p><b>আমার দেওয়া তারিখে:</b> শুধু ওই তারিখের ড্রতে উঠবে, আগে বা পরে নয়। বছরে একবার চাইলে একটা তারিখ দিন, কয়েকবার চাইলে কয়েকটা। ওই দিন ড্র না হলে পরের ড্রতে উঠবে। কাস্টমার অ্যাপে এই তারিখ দেখবে।</p><p><b>গড়ে কত ড্রতে একবার, বা % শতাংশ:</b> কখন উঠবে সেটা ভাগ্যের ওপর, প্রথম ড্রতেও উঠতে পারে।</p><p><small>সব ক্ষেত্রেই কোন কার্ড জিতবে সেটা মেশিন এলোমেলোভাবে বাছে।</small></p></details>';
+if ($daily) echo '<p class="help">এখন ', bn(number_format($n)), 'টি চালু কার্ড আছে। ', bn($daily['matches']), ' মিলে প্রতি ড্রতে গড়ে প্রায় <b>', bn(number_format(1 + max(0, $n - 1) * 0.1 ** ($daily['matches'] - 1) / 9, $n * $pr > 0.05 ? 1 : 0)), ' জন</b> জিতবে। কার্ড বাড়লে একই শুরুর সংখ্যা অনেকের থাকে, তখন একজনে রাখতে মিল বাড়ান।</p>';
+if (!$daily && $n * $pr > 0.5) echo '<p class="flash bad">এখন ', bn($n), 'টি কার্ড আছে, তাই ', bn($min), ' মিল এমনিতেই প্রায় প্রতি ড্রতে কয়েকজনের হয়ে যাবে। শতাংশ ঠিক রাখতে সবচেয়ে কম মিলের নিয়মটা বাড়ান।</p>';
 echo form('rules', [], 'class="card rules"');
 $rules[] = []; $rules[] = [];
-foreach ($rules as $r) echo '<fieldset>', input('m[]', 'কয়টি মিল', $r['matches'] ?? '', 'inputmode="numeric"'), input('c[]', 'সম্ভাবনা', !$r ? '' : ($r['every_n'] > 0 ? $r['every_n'] : rtrim(rtrim(number_format((float)$r['chance'], 7, '.', ''), '0'), '.')), 'inputmode="decimal"'), select('u[]', 'কীভাবে হিসাব', ['p' => '% শতাংশ', 'n' => 'কত ড্রতে একবার'], ($r['every_n'] ?? 0) > 0 ? 'n' : 'p'), input('t[]', 'পুরস্কারের নাম', $r['title'] ?? ''), input('z[]', 'কী দেওয়া হবে', $r['prize'] ?? '', 'placeholder="যেমন: মোটরসাইকেল"'), '<p class="eq"></p></fieldset>';
+foreach ($rules as $i => $r) {
+  $u = !$r ? 'p' : ($r['plan'] ?: ($r['every_n'] > 0 ? 'n' : 'p'));
+  echo '<fieldset>', input('m[]', 'কয়টি মিল', $r['matches'] ?? '', 'inputmode="numeric"'), select('u[]', 'কখন উঠবে', ['all' => 'প্রতি ড্রতে', 'date' => 'আমার দেওয়া তারিখে', 'n' => 'গড়ে কত ড্রতে একবার', 'p' => '% শতাংশ'], $u),
+    input('c[]', 'কত', !$r || $r['plan'] !== '' ? '' : ($r['every_n'] > 0 ? $r['every_n'] : rtrim(rtrim(number_format((float)$r['chance'], 7, '.', ''), '0'), '.')), 'inputmode="decimal"'), input('t[]', 'পুরস্কারের নাম', $r['title'] ?? ''), input('z[]', 'কী দেওয়া হবে', $r['prize'] ?? '', 'placeholder="যেমন: মোটরসাইকেল"'), '<div class="dts"><span>কোন কোন তারিখের ড্রতে উঠবে</span>';
+  foreach ([...($r ? rule_dates($r) : []), ''] as $x) echo '<input type="date" name="d[', $i, '][]" value="', h($x), '" aria-label="তারিখ">';
+  echo '</div><p class="eq"></p></fieldset>';
+}
 echo '<small>কোনো নিয়ম মুছতে তার মিল আর নাম ফাঁকা করে সেভ করুন।</small><button>নিয়ম সেভ করুন</button></form>';
   return;
 }
 echo '<div class="stats"><div><span>মোট র‍্যাফেল</span><b>', bn(count($G)), '</b></div><div><span>মোট ড্র হয়েছে</span><b>', bn($doneN), '</b></div><a href="?p=draws&v=winners"><span>মোট বিজয়ী</span><b>', bn($wc), '</b></a><a class="pool" href="?p=cards&s=live"><span>পরের ড্রতে কার্ড থাকবে</span><b>', bn($n), '</b></a></div>';
+foreach (rows('SELECT * FROM draw_rules ORDER BY matches DESC') as $r) if (rule_due($r)) { echo '<p class="flash">পরিকল্পনা অনুযায়ী <b>পরের ড্রতেই উঠবে: ', h($r['title']), '</b> (', bn($r['matches']), ' মিল)। এখন না চাইলে ড্রয়ের আগে <a href="?p=draws&v=rules">ড্রয়ের নিয়ম</a> থেকে তারিখ বদলান।</p>'; break; }
 echo '<details class="card"', !$G || $old && ($old['do'] ?? '') === 'add' ? ' open' : '', '><summary>নতুন র‍্যাফেল তৈরি করুন</summary>', form('add'), '<div class="two">', input('title', 'র‍্যাফেলের নাম', $old['title'] ?? '', 'required placeholder="যেমন: জানুয়ারি মেগা র‍্যাফেল"', 'কাস্টমার অ্যাপে এই নাম দেখবে'), input('draw_date', 'তারিখ', $old['draw_date'] ?? date('Y-m-d'), 'type="date" required'), '</div><button>তৈরি করুন</button></form></details><p class="quick"><a target="_blank" href="stage.php">মহড়া দিয়ে নিন</a></p>';
 $first = true;
 foreach ($G as $base => $R) {

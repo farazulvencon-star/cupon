@@ -96,8 +96,10 @@ CREATE TABLE seller_items (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- matches = শুরু থেকে সিরিয়ালি কয়টি সংখ্যা মিললে; chance = একটি ড্রতে এই মিল হওয়ার শতাংশ; every_n > 0 হলে শতাংশের বদলে গড়ে এত ড্রতে একবার
+-- plan: 'all' = প্রতি ড্রতে, 'date' = শুধু dates-এর তারিখে (কমা দিয়ে, উঠে গেলে তারিখটা মুছে যায়), ফাঁকা = সম্ভাবনা অনুযায়ী
 CREATE TABLE draw_rules (
-  matches TINYINT UNSIGNED NOT NULL PRIMARY KEY, title VARCHAR(80) NOT NULL, prize VARCHAR(150) NOT NULL DEFAULT '', chance DECIMAL(10,7) NOT NULL DEFAULT 0, every_n INT UNSIGNED NOT NULL DEFAULT 0
+  matches TINYINT UNSIGNED NOT NULL PRIMARY KEY, title VARCHAR(80) NOT NULL, prize VARCHAR(150) NOT NULL DEFAULT '', chance DECIMAL(10,7) NOT NULL DEFAULT 0, every_n INT UNSIGNED NOT NULL DEFAULT 0,
+  plan VARCHAR(4) NOT NULL DEFAULT '', dates VARCHAR(1000) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE draws (
@@ -124,7 +126,7 @@ CREATE TABLE audit (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO settings (k,v) VALUES
-('schema','5'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#4A1D52'),('color_accent','#FFB31A'),
+('schema','6'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#4A1D52'),('color_accent','#FFB31A'),
 ('delivery_fee','0'),('coupon_days','90'),('coupon_title','কুপন কার্ড আছে?'),('coupon_text','কুপন নম্বর দিয়ে লাকি ড্রয়ের ১০ সংখ্যার কার্ড নম্বর নিন।'),
 ('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('exclude_winners','1');
 INSERT INTO draw_rules (matches,title,prize,chance) VALUES (10,'প্রথম পুরস্কার','',1),(9,'দ্বিতীয় পুরস্কার','',5),(8,'তৃতীয় পুরস্কার','',20);

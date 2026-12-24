@@ -31,7 +31,7 @@ function boot(): array {
     'banners' => rows('SELECT title,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock']),
       rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
-    'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ints($r, ['matches']), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
+    'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ['matches' => (int)$r['matches'], 'title' => $r['title'], 'prize' => $r['prize'], 'plan' => $r['plan'], 'due' => rule_due($r), 'dates' => array_slice(rule_dates($r), 0, 12)], rows('SELECT * FROM draw_rules ORDER BY matches DESC')) : [],
     'draws' => draws(),
   ];
 }

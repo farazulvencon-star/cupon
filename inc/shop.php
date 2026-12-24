@@ -231,13 +231,19 @@ function number_like(string $card, int $run): string {
 function rule_for(array $rules, int $m): int { foreach ($rules as $r) if ($m >= $r['matches']) return (int)$r['matches']; return 0; }
 // নিয়মের সম্ভাবনা, ১০০ কোটির মধ্যে কত। every_n থাকলে "এত ড্রতে একবার", নইলে শতাংশ।
 const ODDS = 1000000000;
-function odds(array $r): int { $n = (int)($r['every_n'] ?? 0); return $n > 0 ? (int)round(ODDS / $n) : (int)round((float)$r['chance'] * ODDS / 100); }
+function odds(array $r): int { if (($r['plan'] ?? '') !== '') return 0; $n = (int)($r['every_n'] ?? 0); return $n > 0 ? (int)round(ODDS / $n) : (int)round((float)$r['chance'] * ODDS / 100); }
 function pct(float $x): string { return bn(rtrim(rtrim(number_format($x, 7, '.', ''), '0'), '.')) . '%'; }
-function odds_text(array $r): string { $n = (int)($r['every_n'] ?? 0); return $n === 1 ? 'প্রতি ড্রতে' : ($n > 1 ? 'গড়ে ' . bn(number_format($n)) . ' ড্রতে একবার' : pct((float)$r['chance'])); }
-// শতাংশ অনুযায়ী এই ড্রয়ের সর্বোচ্চ মিল; ০ মানে কেউ জিতবে না
+// নিয়মে বসানো তারিখগুলো, আগেরটা আগে
+function rule_dates(array $r): array { return ($r['plan'] ?? '') === 'date' && $r['dates'] !== '' ? explode(',', $r['dates']) : []; }
+// আজকের বা আগের কোনো তারিখ বাকি থাকলে এই ড্রতেই উঠবে (তারিখের দিন ড্র না হলে পরের ড্রতে)
+function rule_due(array $r): bool { $d = rule_dates($r); return $d && $d[0] <= date('Y-m-d'); }
+function odds_text(array $r): string { if (($r['plan'] ?? '') === 'all') return 'প্রতি ড্রতে'; if (($r['plan'] ?? '') === 'date') return 'ঠিক করা তারিখে'; $n = (int)($r['every_n'] ?? 0); return $n === 1 ? 'প্রতি ড্রতে' : ($n > 1 ? 'গড়ে ' . bn(number_format($n)) . ' ড্রতে একবার' : pct((float)$r['chance'])); }
+// এই ড্রয়ের সর্বোচ্চ মিল; ০ মানে কেউ জিতবে না। আগে তারিখ বসানো পুরস্কার, তারপর সম্ভাবনার, শেষে "প্রতি ড্রতে"।
 function roll_target(array $rules): int {
+  foreach ($rules as $r) if (rule_due($r)) return (int)$r['matches'];
   $x = random_int(1, ODDS); $sum = 0;
   foreach ($rules as $r) { $sum += odds($r); if ($x <= $sum) return (int)$r['matches']; }
+  foreach ($rules as $r) if (($r['plan'] ?? '') === 'all') return (int)$r['matches'];
   return 0;
 }
 // সমান সম্ভাবনায় একটি কার্ড নিয়ে তার সঙ্গে শুরু থেকে ঠিক $target টি সংখ্যা মেলে এমন নম্বর বানায়,
@@ -257,13 +263,14 @@ function run_draw(int $id, int $adminId): void {
   tx(function () use ($id, $adminId) {
     $d = row('SELECT * FROM draws WHERE id=? FOR UPDATE', [$id]);
     if (!$d || $d['status'] !== 'ready') throw new UserError('এই ড্র আগেই হয়ে গেছে।');
-    $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC');
+    $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC FOR UPDATE');
     if (!$rules) throw new UserError('আগে ড্রয়ের নিয়ম ঠিক করুন।');
     $pool = rows('SELECT c.id,c.card_no,c.user_id,c.holder_name name,c.holder_phone phone ' . pool_sql() . ' ORDER BY c.id', [now()]);
     if (!$pool) throw new UserError('ড্র করার মতো কোনো চালু কার্ড নেই।');
     $target = roll_target($rules);
     [$num, $max] = make_number(array_column($pool, 'card_no'), $rules, $target);
     $by = array_column($rules, null, 'matches');
+    if ($target && rule_due($by[$target])) q('UPDATE draw_rules SET dates=? WHERE matches=?', [implode(',', array_slice(rule_dates($by[$target]), 1)), $target]); // এই তারিখটা কাজে লেগে গেছে
     foreach ($pool as $c) {
       $m = match_run($c['card_no'], $num); $r = rule_for($rules, $m); if (!$r) continue;
       q('INSERT INTO draw_winners (draw_id,coupon_id,user_id,card_no,name,phone,matches,title,prize) VALUES (?,?,?,?,?,?,?,?,?)',

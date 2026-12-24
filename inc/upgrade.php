@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 5;
+const SCHEMA = 6;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -20,6 +20,11 @@ function upgrade_db(): void {
     try { q('SELECT renewed FROM coupons LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec('ALTER TABLE coupons ADD COLUMN renewed SMALLINT NOT NULL DEFAULT 0'); }
     try { db()->exec('CREATE INDEX k_phone ON coupons (holder_phone)'); } catch (PDOException $e) {} // আগেই থাকলে সমস্যা নেই
     q("INSERT INTO settings (k,v) VALUES ('schema','5') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 6) { // পুরস্কার কবে উঠবে তার পরিকল্পনা
+    foreach (["plan VARCHAR(4) NOT NULL DEFAULT ''", "dates VARCHAR(1000) NOT NULL DEFAULT ''"] as $c)
+      try { q('SELECT ' . strtok($c, ' ') . ' FROM draw_rules LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE draw_rules ADD COLUMN $c"); }
+    q("INSERT INTO settings (k,v) VALUES ('schema','6') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}
