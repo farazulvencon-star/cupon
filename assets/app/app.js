@@ -132,8 +132,8 @@ setInterval(function () { // হাত দিলে, মাউস রাখল�
 }, 2500);
 // ব্যানারের নিচের আইকনের সারি; প্যানেলে যা বন্ধ সেটা এখানেও থাকে না
 function quick() {
-  var l = [['go', 'cats', 'grid', 'ক্যাটাগরি', D.boot.categories.length], ['tab', 'coupon', 'tick', 'কুপন', on('coupon')], ['go', 'draws', 'cup', 'লাকি ড্র', on('draw')], ['tab', 'orders', 'list', 'অর্ডার', on('shop')], ['go', 'sellers', 'shop', 'সেলার', on('seller') || isSeller()]].filter(function (x) { return x[4]; });
-  return l.length > 1 ? '<div class="quick">' + l.map(function (x) { return '<button data-' + x[0] + '="' + x[1] + '"><i>' + I[x[2]] + '</i>' + x[3] + '</button>'; }).join('') + '</div>' : '';
+  var l = [['go', 'cats', 'grid', 'ক্যাটাগরি', D.boot.categories.length, 'c1'], ['tab', 'coupon', 'tick', 'কুপন', on('coupon'), 'c2'], ['go', 'draws', 'cup', 'লাকি ড্র', on('draw'), 'c3'], ['tab', 'orders', 'list', 'অর্ডার', on('shop'), 'c4'], ['go', 'sellers', 'shop', 'সেলার', on('seller') || isSeller(), 'c5']].filter(function (x) { return x[4]; });
+  return l.length > 1 ? '<div class="quick">' + l.map(function (x) { return '<button class="' + x[5] + '" data-' + x[0] + '="' + x[1] + '"><i>' + I[x[2]] + '</i>' + x[3] + '</button>'; }).join('') + '</div>' : '';
 }
 function filtered() { var q = S.q.trim().toLowerCase(); return D.boot.products.filter(function (p) { return (!S.cat || p.category_id === S.cat) && (!q || p.name.toLowerCase().indexOf(q) >= 0); }); }
 function field(id, l, v, type, ph, extra) { return '<div class="field"><label for="' + id + '">' + l + '</label>' + (type === 'area' ? '<textarea id="' + id + '" rows="3" maxlength="250" placeholder="' + ph + '">' + esc(v) + '</textarea>' : '<input id="' + id + '" type="' + type + '" maxlength="72" placeholder="' + ph + '" value="' + esc(v) + '" ' + (extra || '') + '>') + '</div>'; }
