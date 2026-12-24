@@ -106,9 +106,9 @@ function points_to_coupons(?array $u, ?string $guest, array $in): array {
   $uid = $u ? (int)$u['id'] : null; if ($uid) $guest = null; [$col, $id] = $uid ? ['user_id', $uid] : ['guest', $guest];
   if (!$id) throw new UserError('আপনার এত পয়েন্ট নেই।');
   return tx(function () use ($u, $uid, $guest, $col, $id, $n, $who) {
+    row("SELECT v FROM settings WHERE k='on_points' FOR UPDATE"); // সবার আগে এই তালা: একজন শেষ করলে পরের জন, তাই ক্রমিকও মেলে না
     rows("SELECT id FROM points WHERE $col=? FOR UPDATE", [$id]); // একসঙ্গে দুইবার চাপলেও পয়েন্টের বেশি খরচ হয় না
     if (points_of($col, $id) < $n) throw new UserError('আপনার এত পয়েন্ট নেই।');
-    row("SELECT v FROM settings WHERE k='on_points' FOR UPDATE"); // শিটের ক্রমিক যেন না মেলে
     $b = (int)val("SELECT v FROM settings WHERE k='points_batch'");
     if (!$b) { q('INSERT INTO coupon_batches (name,qty,created_at) VALUES (?,0,?)', ['পয়েন্টের কুপন', now()]); $b = (int)db()->lastInsertId(); q("INSERT INTO settings (k,v) VALUES ('points_batch',?)", [$b]); }
     $sl = (int)val('SELECT COALESCE(MAX(serial),0) FROM coupons WHERE batch_id=?', [$b]); $out = [];

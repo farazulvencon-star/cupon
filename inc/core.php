@@ -29,9 +29,16 @@ function row(string $sql, array $a = []): ?array { return q($sql, $a)->fetch() ?
 function val(string $sql, array $a = []) { $v = q($sql, $a)->fetchColumn(); return $v === false ? null : $v; }
 function tx(callable $f) {
   if (db()->inTransaction()) return $f(); // ভেতরের কাজ বাইরেরটার সঙ্গেই সফল বা বাতিল হয়
-  db()->beginTransaction();
-  try { $r = $f(); db()->commit(); return $r; }
-  catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+  for ($i = 1; ; $i++) {
+    db()->beginTransaction();
+    try { $r = $f(); db()->commit(); return $r; }
+    catch (Throwable $e) {
+      if (db()->inTransaction()) db()->rollBack();
+      // একসঙ্গে অনেকে চাপলে MySQL কখনো একজনকে থামিয়ে দেয় (1213); সব বাতিল হয়ে গেছে, তাই নিরাপদে আবার চেষ্টা
+      if ($i > 4 || !($e instanceof PDOException) || ($e->errorInfo[1] ?? 0) != 1213) throw $e;
+      usleep(random_int(10, 60) * 1000 * $i);
+    }
+  }
 }
 function dup(PDOException $e): bool { return ($e->errorInfo[1] ?? 0) == 1062; }
 function now(int $addDays = 0): string { return date('Y-m-d H:i:s', $addDays ? strtotime("+$addDays days") : time()); }
