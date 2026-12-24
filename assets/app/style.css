@@ -122,3 +122,8 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 #code,#last4{text-transform:uppercase}#code::placeholder,#last4::placeholder{text-transform:none}
 .raf .plan{padding:13px 16px;border-bottom:1px solid var(--line)}.raf .plan p{margin-top:9px;gap:10px}.raf .plan .tag{flex:none}
 
+
+/* ---------- আইকনের সারি, ক্যাটাগরি পাতা ---------- */
+.quick{display:flex;justify-content:space-between;gap:4px;margin:0 0 18px}.quick button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:14px;font-weight:600;line-height:1.25;text-align:center;color:var(--ink)}
+.quick i{width:54px;height:54px;border-radius:17px;background:#fff;border:1px solid var(--line);color:var(--plum);display:flex;align-items:center;justify-content:center}.quick svg{width:29px;height:29px}.quick button:active i{background:var(--gold)}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cats button{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;text-align:left;padding-bottom:12px}.cats .pic{display:flex;aspect-ratio:10/7;overflow:hidden;align-items:center;justify-content:center;margin-bottom:9px;color:var(--mute)}.cats .pic>svg:not([preserveAspectRatio]){width:40px;height:40px}.cats b,.cats .mute{display:block;padding:0 13px;overflow-wrap:anywhere}
