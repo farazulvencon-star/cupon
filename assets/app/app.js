@@ -109,7 +109,7 @@ var LIVE = { home: 1, orders: 1, coupon: 1, add: 1, mycards: 1, winners: 1, note
 function cur() { return S.stack[S.stack.length - 1]; }
 function keep() { var m = $('main'); if (m) cur().y = m.scrollTop; }
 function clear() { var t = $('.toast'); if (t) t.remove(); }
-function go(v, a) { clear(); keep(); if (v === 'product') { S.pq = 1; S.pic = 0; } if (v === 'draws') { S.pzAt = 0; S.dt = {}; } S.stack.push({ v: v, a: a }); render(); refresh(); if (v === 'draws' || v === 'winners') Api.boot().then(function () { if (cur().v === v && !$('.pop')) { keep(); S.hold = 1; render(); } }, function () {}); }
+function go(v, a) { clear(); keep(); if (v === 'product') { S.pq = 1; S.pic = 0; } if (v === 'draws' || v === 'winners') { S.pzAt = 0; S.dt = {}; } S.stack.push({ v: v, a: a }); render(); refresh(); if (v === 'draws' || v === 'winners') Api.boot().then(function () { if (cur().v === v && !$('.pop')) { keep(); S.hold = 1; render(); } }, function () {}); }
 function tab(v) { clear(); S.stack = v === 'home' ? [{ v: 'home' }] : [{ v: 'home' }, { v: v }]; render(); refresh(); }
 function back() { clear(); if (closeMenu()) return; if (S.stack.length > 1) { S.stack.pop(); render(); } else if (window.Native) Native.exit(); }
 window.appBack = back;
@@ -219,7 +219,8 @@ function prizeList(p) {
 // খোলা না বন্ধ মনে রাখে, যাতে পাতা আবার আঁকা হলে নিজে থেকে বন্ধ না হয়
 document.addEventListener('click', function (e) {
   var m = e.target.closest('summary'), d = m && m.parentNode; if (!d || !d.dataset.dt) return;
-  S.dt[d.dataset.dt] = !d.open; if (d.dataset.dt === 'pz' && !d.open) { S.pzAt = 0; $('.pz').classList.remove('run'); setTimeout(prizeRun, 0); }
+  S.dt[d.dataset.dt] = !d.open; if (d.open && d.querySelector('iframe')) setTimeout(function () { keep(); S.hold = 0; render(); }, 0); // বন্ধ করলে ভিডিওর শব্দও থামে
+  if (d.dataset.dt === 'pz' && !d.open) { S.pzAt = 0; $('.pz').classList.remove('run'); setTimeout(prizeRun, 0); }
 });
 // তালিকা চোখের সামনে এলে একবার অ্যানিমেশন চলে; পাতা মাঝপথে আবার আঁকা হলে যেখানে ছিল সেখান থেকেই চলে
 function prizeRun() {
@@ -333,9 +334,10 @@ var V = {
     var row = function (w) { var me = mine[w.card_no]; return '<div class="winr' + (me ? ' mine' : '') + '"><p class="row"><b>' + esc(w.title) + '</b>' + (me ? '<span class="tag gold">আপনি জিতেছেন</span>' : '') + '</p>' + (w.prize ? '<p>' + esc(w.prize) + '</p>' : '') + '<p class="row mute"><span>কার্ড ' + esc(w.card_no) + '</span><span>' + esc(w.phone) + '</span></p></div>'; };
     var one = function (k) {
       var g = by[k], n = g.d.reduce(function (s, d) { return s + d.winners.length; }, 0);
-      return '<section class="raf"><header><b>' + day(k) + '</b><span>' + (n ? bn(n) + ' জন জিতেছেন' : 'ড্রয়ের ভিডিও') + '</span></header>' + g.v.map(function (x) {
-        return '<div class="vid"><button class="yt" data-yt="' + esc(x.yt) + '" aria-label="ভিডিও চালান"><img src="https://i.ytimg.com/vi/' + esc(x.yt) + '/hqdefault.jpg" alt="" loading="lazy"><i>' + I.play + '</i></button><p class="row"><span>' + esc(x.title || 'ড্রয়ের লাইভ') + '</span><button class="lnk" data-yo="' + esc(x.yt) + '">ইউটিউবে দেখুন</button></p></div>'; }).join('')
-        + (!g.v.length && Date.now() - new Date(k + 'T00:00:00+06:00') < 7 * 864e5 ? '<div class="vid"><div class="yt soon0"><i>' + I.play + '</i><span>এই দিনের ভিডিও শীঘ্রই আসছে</span></div></div>' : '') // ভিডিও না দেওয়া নতুন দিনেও জায়গাটা দেখা যায়
+      var nv = g.v.length, fresh = Date.now() - new Date(k + 'T00:00:00+06:00') < 7 * 864e5; // ভিডিও না দেওয়া নতুন দিনেও জায়গাটা দেখা যায়
+      return '<section class="raf"><header><b>' + day(k) + '</b><span>' + (n ? bn(n) + ' জন জিতেছেন' : 'ড্রয়ের ভিডিও') + '</span></header>'
+        + (nv || fresh ? '<details class="old vdd" data-dt="v' + k + '"' + (S.dt['v' + k] ? ' open' : '') + '><summary><span>' + I.play + 'ড্রয়ের ভিডিও দেখুন</span></summary>' + (nv ? g.v.map(function (x) {
+        return '<div class="vid"><button class="yt" data-yt="' + esc(x.yt) + '" aria-label="ভিডিও চালান"><img src="https://i.ytimg.com/vi/' + esc(x.yt) + '/hqdefault.jpg" alt="" loading="lazy"><i>' + I.play + '</i></button><p class="row"><span>' + esc(x.title || 'ড্রয়ের লাইভ') + '</span><button class="lnk" data-yo="' + esc(x.yt) + '">ইউটিউবে দেখুন</button></p></div>'; }).join('') : '<p class="soon1">এই দিনের ভিডিও শীঘ্রই আসছে</p>') + '</details>' : '')
         + g.d.map(function (d) {
           var a = d.winners.slice().sort(function (x, y) { return (mine[y.card_no] || 0) - (mine[x.card_no] || 0) || y.matches - x.matches; }), more = a.slice(10);
           return '<div class="wins"><p class="mute">' + esc(d.name) + ', ড্র ' + bn(d.no) + '-এর নম্বর</p>' + balls(d.winning_no) + a.slice(0, 10).map(row).join('') + '</div>' + (more.length ? '<details class="old"><summary>আরও ' + bn(more.length) + ' জন দেখুন</summary><div class="wins">' + more.map(row).join('') + '</div></details>' : ''); }).join('') + '</section>'; };
