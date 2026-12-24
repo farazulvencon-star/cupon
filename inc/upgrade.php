@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 9;
+const SCHEMA = 10;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -50,6 +50,13 @@ function upgrade_db(): void {
     // নমুনার কম্বো প্যাকের বিবরণ কেউ না বদলে থাকলে সেটাই তালিকা করে সাজানো
     q('UPDATE products SET description=?,specs=? WHERE id=1 AND description=?', ['সারা মাসের ঘর পরিষ্কার, নিজের যত্ন আর রান্নার দরকারি ৮টি পণ্য একসঙ্গে, এক প্যাকে।', "ডিটারজেন্ট: ২টি\nডিশওয়াশ: ২টি\nসাবান: ২টি\nমরিচের গুঁড়া: ১টি\nহলুদের গুঁড়া: ১টি", 'ডিটারজেন্ট ২টি, ডিশওয়াশ ২টি, সাবান ২টি, মরিচের গুঁড়া ১টি ও হলুদের গুঁড়া ১টি।']);
     q("INSERT INTO settings (k,v) VALUES ('schema','9') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 10) { // অ্যাকাউন্ট ছাড়া অর্ডার ও নোটিফিকেশন
+    foreach (['orders' => '(guest,id)', 'coupons' => '', 'notifications' => '(guest,user_id,id)'] as $t => $k) {
+      try { q("SELECT guest FROM $t LIMIT 1")->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE $t ADD COLUMN guest CHAR(64) NULL"); }
+      if ($k) try { db()->exec("CREATE INDEX k_guest_$t ON $t $k"); } catch (PDOException $e) {} // আগেই থাকলে সমস্যা নেই
+    }
+    q("INSERT INTO settings (k,v) VALUES ('schema','10') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}

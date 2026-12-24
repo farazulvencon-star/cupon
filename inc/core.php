@@ -72,8 +72,9 @@ function throttle_hit(string $key): void {
 }
 function throttle(string $key, int $max, int $min): void { throttle_check($key, $max, $min); throttle_hit($key); }
 function ip(): string { return $_SERVER['REMOTE_ADDR'] ?? '?'; }
-function notify(?int $user, string $title, string $body, string $link = ''): void {
-  q('INSERT INTO notifications (user_id,title,body,link,created_at) VALUES (?,?,?,?,?)', [$user, $title, $body, $link, now()]);
+// $user ও $guest দুটোই ফাঁকা থাকলে সবার জন্য। $guest = অ্যাকাউন্ট ছাড়া ফোনের গোপন চাবির হ্যাশ।
+function notify(?int $user, string $title, string $body, string $link = '', ?string $guest = null): void {
+  q('INSERT INTO notifications (user_id,guest,title,body,link,created_at) VALUES (?,?,?,?,?,?)', [$user, $user ? null : $guest, $title, $body, $link, now()]);
 }
 const ORDER_STATUS = ['pending'=>'অপেক্ষমাণ','confirmed'=>'নিশ্চিত','shipped'=>'পাঠানো হয়েছে','delivered'=>'ডেলিভারি হয়েছে','cancelled'=>'বাতিল'];
 const SELLER_STATUS = ['pending'=>'অনুমোদন বাকি','approved'=>'অনুমোদিত','rejected'=>'বাতিল'];

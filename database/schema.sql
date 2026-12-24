@@ -54,10 +54,10 @@ CREATE TABLE banners (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE orders (
-  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL,
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL, guest CHAR(64) NULL,
   name VARCHAR(80) NOT NULL, phone CHAR(11) NOT NULL, addr VARCHAR(255) NOT NULL,
   subtotal INT UNSIGNED NOT NULL, delivery INT UNSIGNED NOT NULL DEFAULT 0, total INT UNSIGNED NOT NULL,
-  status VARCHAR(12) NOT NULL DEFAULT 'pending', created_at DATETIME NOT NULL, KEY k_status (status, id),
+  status VARCHAR(12) NOT NULL DEFAULT 'pending', created_at DATETIME NOT NULL, KEY k_status (status, id), KEY k_guest_orders (guest, id),
   CONSTRAINT fk_ord_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=1001 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -77,7 +77,7 @@ CREATE TABLE coupons (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, batch_id INT UNSIGNED NOT NULL,
   code CHAR(12) NOT NULL UNIQUE, status VARCHAR(10) NOT NULL DEFAULT 'unused', user_id INT UNSIGNED NULL,
   card_no CHAR(10) NULL UNIQUE, activated_at DATETIME NULL, expires_at DATETIME NULL,
-  serial INT NOT NULL DEFAULT 0, seller_id INT NULL, holder_name VARCHAR(80) NOT NULL DEFAULT '', holder_phone VARCHAR(11) NOT NULL DEFAULT '', renewed SMALLINT NOT NULL DEFAULT 0,
+  serial INT NOT NULL DEFAULT 0, seller_id INT NULL, holder_name VARCHAR(80) NOT NULL DEFAULT '', holder_phone VARCHAR(11) NOT NULL DEFAULT '', renewed SMALLINT NOT NULL DEFAULT 0, guest CHAR(64) NULL,
   KEY k_phone (holder_phone), KEY k_draw (status, expires_at), KEY k_user (user_id), KEY k_seller (seller_id),
   CONSTRAINT fk_cou_batch FOREIGN KEY (batch_id) REFERENCES coupon_batches(id),
   CONSTRAINT fk_cou_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
@@ -124,8 +124,8 @@ CREATE TABLE draw_winners (
 
 -- user_id NULL মানে সবাই
 CREATE TABLE notifications (
-  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL,
-  title VARCHAR(120) NOT NULL, body VARCHAR(400) NOT NULL, link VARCHAR(12) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, KEY k_user (user_id, id)
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL, guest CHAR(64) NULL,
+  title VARCHAR(120) NOT NULL, body VARCHAR(400) NOT NULL, link VARCHAR(12) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, KEY k_user (user_id, id), KEY k_guest_notifications (guest, user_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE audit (
@@ -133,7 +133,7 @@ CREATE TABLE audit (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO settings (k,v) VALUES
-('schema','9'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#4A1D52'),('color_accent','#FFB31A'),
+('schema','10'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#4A1D52'),('color_accent','#FFB31A'),
 ('delivery_fee','0'),('coupon_days','90'),('coupon_title','কুপন কার্ড আছে?'),('coupon_text','কুপন নম্বর দিয়ে লাকি ড্রয়ের ১০ সংখ্যার কার্ড নম্বর নিন।'),
 ('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('exclude_winners','1');
 INSERT INTO draw_rules (matches,title,prize,chance) VALUES (10,'প্রথম পুরস্কার','',1),(9,'দ্বিতীয় পুরস্কার','',5),(8,'তৃতীয় পুরস্কার','',20);

@@ -7,7 +7,7 @@ require __DIR__ . '/../inc/upgrade.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('Access-Control-Allow-Origin: *'); // কুকি ব্যবহার হয় না, তাই নিরাপদ; মোবাইল অ্যাপ থেকে ডাকতে লাগে
-header('Access-Control-Allow-Headers: Content-Type, X-Token');
+header('Access-Control-Allow-Headers: Content-Type, X-Token, X-Guest');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit;
 
 function out($d, int $code = 200): never { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
@@ -17,6 +17,9 @@ function user(): array {
   if (!$u || $u['blocked']) out(['error' => 'আবার লগইন করুন।', 'login' => true], 401);
   return $u;
 }
+// অ্যাকাউন্ট ছাড়া ফোন: অ্যাপ নিজে একটা এলোমেলো গোপন চাবি রাখে, ডেটাবেজে থাকে শুধু তার হ্যাশ
+function guest(): ?string { $g = $_SERVER['HTTP_X_GUEST'] ?? ''; return preg_match('/^[a-f0-9]{64}$/D', $g) ? hash('sha256', $g) : null; }
+function logged(): ?array { return ($_SERVER['HTTP_X_TOKEN'] ?? '') !== '' ? user() : null; }
 function token(int $uid): string {
   $t = bin2hex(random_bytes(32)); q('INSERT INTO tokens (hash,user_id,created_at) VALUES (?,?,?)', [hash('sha256', $t), $uid, now()]); return $t;
 }
@@ -63,15 +66,22 @@ function plans(array $draws): array {
   }
   return $o;
 }
-function state(array $u): array {
-  $id = (int)$u['id'];
-  $orders = array_map(fn($o) => ints($o, ['id','total','delivery']) + ['items' => []], rows('SELECT id,total,delivery,status,created_at FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 50', [$id]));
+function my_orders(string $col, $id): array {
+  $orders = array_map(fn($o) => ints($o, ['id','total','delivery']) + ['items' => []], rows("SELECT id,total,delivery,status,created_at FROM orders WHERE $col=? ORDER BY id DESC LIMIT 50", [$id]));
   foreach ($orders as &$o) { $o['status'] = ORDER_STATUS[$o['status']] ?? $o['status']; $o['items'] = array_map(fn($i) => ints($i, ['qty']), rows('SELECT name,qty FROM order_items WHERE order_id=?', [$o['id']])); }
-  unset($o);
-  $since = $u['created_at'];
-  $notes = rows('SELECT id,title,body,link,created_at FROM notifications WHERE (user_id=? OR (user_id IS NULL AND created_at>=?)) AND (link<>? OR created_at<=?) ORDER BY id DESC LIMIT 50', [$id, $since, 'draws', date('Y-m-d H:i:s', time() - DRAW_DELAY)]);
-  foreach ($notes as &$n) { $n['seen'] = $n['id'] <= $u['notes_seen']; $n['id'] = (int)$n['id']; }
-  unset($n);
+  return $orders;
+}
+// নিজের খবর আর সবাইকে পাঠানো খবর একসঙ্গে
+function my_notes(string $col, $id, string $since): array {
+  return array_map(fn($n) => ints($n, ['id']), rows("SELECT id,title,body,link,created_at FROM notifications WHERE ($col=? OR (user_id IS NULL AND guest IS NULL AND created_at>=?)) AND (link<>'draws' OR created_at<=?) ORDER BY id DESC LIMIT 50", [$id, $since, date('Y-m-d H:i:s', time() - DRAW_DELAY)]));
+}
+// অ্যাকাউন্ট ছাড়া ফোনের অর্ডার ও নোটিফিকেশন; কোনটা দেখা হয়েছে সেটা ফোনেই থাকে
+function guest_state(): array {
+  $g = guest() ?? ''; return ['orders' => $g ? my_orders('guest', $g) : [], 'notes' => my_notes('guest', $g, date('Y-m-d H:i:s', time() - 30 * 86400))];
+}
+function state(array $u): array {
+  $id = (int)$u['id']; $orders = my_orders('user_id', $id);
+  $notes = array_map(fn($n) => $n + ['seen' => $n['id'] <= $u['notes_seen']], my_notes('user_id', $id, $u['created_at']));
   return [
     'user' => ['name' => $u['name'], 'phone' => $u['phone'], 'addr' => $u['addr']],
     'orders' => $orders, 'notes' => $notes,
@@ -93,23 +103,29 @@ try {
       if (strlen($pw) < 6 || strlen($pw) > 72) throw new UserError('পাসওয়ার্ড অন্তত ৬ অক্ষরের দিন।');
       try { q('INSERT INTO users (name,phone,pass,created_at) VALUES (?,?,?,?)', [$name, $ph, password_hash($pw, PASSWORD_DEFAULT), now()]); }
       catch (PDOException $e) { if (dup($e)) throw new UserError('এই নম্বরে আগেই অ্যাকাউন্ট আছে। লগইন করুন।'); throw $e; }
-      out(['token' => token((int)db()->lastInsertId())]);
+      $id = (int)db()->lastInsertId(); claim_guest($id, $ph, guest()); out(['token' => token($id)]);
     case 'login':
       $ph = phone($in['phone'] ?? ''); throttle('login:' . $ph, 8, 15); throttle('loginip:' . ip(), 40, 15);
       $u = row('SELECT * FROM users WHERE phone=?', [$ph]);
       if (!$u || !password_verify((string)($in['pass'] ?? ''), $u['pass'])) throw new UserError('মোবাইল নম্বর বা পাসওয়ার্ড ঠিক নেই।');
       if ($u['blocked']) throw new UserError('এই অ্যাকাউন্ট বন্ধ আছে। দোকানের সঙ্গে যোগাযোগ করুন।');
       q('DELETE FROM attempts WHERE k=?', ['login:' . $ph]);
-      out(['token' => token((int)$u['id'])]);
+      claim_guest((int)$u['id'], $ph, guest()); out(['token' => token((int)$u['id'])]);
     case 'logout': q('DELETE FROM tokens WHERE hash=?', [hash('sha256', $_SERVER['HTTP_X_TOKEN'] ?? '')]); out(['ok' => 1]);
+    case 'guest': out(guest_state());
     case 'state': out(state(user()));
     case 'profile': $u = user(); q('UPDATE users SET name=?,addr=? WHERE id=?', [text($in['name'] ?? '', 80, 'নাম লিখুন।'), text($in['addr'] ?? '', 250), $u['id']]); out(['ok' => 1]);
     case 'seen': $u = user(); q('UPDATE users SET notes_seen=(SELECT COALESCE(MAX(id),0) FROM notifications) WHERE id=?', [$u['id']]); out(['ok' => 1]);
-    case 'order': $u = user(); need('on_shop'); throttle('order:' . $u['id'], 20, 60); $r = place_order($u, $in);
-      if ($u['addr'] === '') q('UPDATE users SET addr=? WHERE id=?', [text($in['addr'], 250), $u['id']]); out($r);
-    case 'find': out(find_cards($in));
+    case 'order': $u = logged(); need('on_shop');
+      text($in['name'] ?? '', 80, 'নাম লিখুন।'); $ph = phone($in['phone'] ?? '');
+      $keys = $u ? ['order:' . $u['id'] => 20] : ['orderip:' . ip() => 40, 'orderph:' . $ph => 10]; // শুধু সফল অর্ডার গোনা হয়
+      foreach ($keys as $k => $max) throttle_check($k, $max, 60);
+      $r = place_order($u, $in, guest()); foreach ($keys as $k => $max) throttle_hit($k);
+      if ($u && $u['addr'] === '') q('UPDATE users SET addr=? WHERE id=?', [text($in['addr'], 250), $u['id']]); out($r);
+    case 'find': $r = find_cards($in); // মালিকানা মিলেছে, তাই এখন থেকে জেতার খবর এই ফোনে আসবে
+      if (guest()) q('UPDATE coupons SET guest=? WHERE holder_phone=? AND user_id IS NULL', [guest(), phone($in['phone'] ?? '')]); out($r);
     case 'sync': out(sync_cards($in));
-    case 'activate': need('on_coupon'); out(activate_coupon(($_SERVER['HTTP_X_TOKEN'] ?? '') !== '' ? user() : null, $in));
+    case 'activate': need('on_coupon'); out(activate_coupon(logged(), $in, guest()));
     case 'seller': $u = user(); need('on_seller'); throttle('seller:' . $u['id'], 10, 60); add_seller($in, (int)$u['id'], 'pending'); out(['ok' => 1]);
   }
   out(['error' => 'অজানা অনুরোধ।'], 404);

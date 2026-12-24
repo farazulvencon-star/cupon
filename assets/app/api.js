@@ -7,13 +7,16 @@ var Store = {
 };
 var EMPTY = { user: null, orders: [], notes: [], coupons: [], sellers: [] };
 var D = { boot: Store.get('boot', null), me: Store.get('me', EMPTY), token: Store.get('token', '') };
+// লগইন ছাড়া এই ফোনকে চেনার গোপন চাবি: এতেই নিজের অর্ডার আর নোটিফিকেশন আসে
+D.guest = Store.get('guest', '');
+if (!/^[a-f0-9]{64}$/.test(D.guest)) { D.guest = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(32)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); Store.set('guest', D.guest); }
 function digits(s) { return String(s).replace(/[০-৯]/g, function (c) { return '০১২৩৪৫৬৭৮৯'.indexOf(c); }).replace(/[^0-9]/g, ''); }
 // কুপন নম্বর: বড় হাতের অক্ষর ও সংখ্যা
 function codeText(s) { return String(s).replace(/[০-৯]/g, function (c) { return '০১২৩৪৫৬৭৮৯'.indexOf(c); }).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'); }
 
 var Api = {
   call: function (a, body) {
-    var h = { 'Content-Type': 'application/json' }; if (D.token) h['X-Token'] = D.token;
+    var h = { 'Content-Type': 'application/json', 'X-Guest': D.guest }; if (D.token) h['X-Token'] = D.token;
     return fetch(SERVER + 'api/?a=' + a, { method: 'POST', headers: h, body: JSON.stringify(body || {}) }).then(function (r) {
       return r.json().then(function (j) {
         if (r.ok) return j;
@@ -23,7 +26,14 @@ var Api = {
     }, function () { throw { msg: 'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।' }; });
   },
   boot: function () { return Api.call('boot').then(function (b) { D.boot = b; Store.set('boot', b); }); },
-  state: function () { if (!D.token) return Promise.resolve(); return Api.call('state').then(function (s) { D.me = s; Store.set('me', s); }); },
+  state: function () {
+    var t = D.token;
+    return Api.call(t ? 'state' : 'guest').then(function (s) {
+      if (D.token !== t) return; // মাঝপথে লগইন বা লগআউট হয়েছে
+      if (!t) { var k = Store.get('noteseen', 0); s.notes.forEach(function (n) { n.seen = n.id <= k; }); s = { user: null, orders: s.orders, notes: s.notes, coupons: [], sellers: [] }; }
+      D.me = s; Store.set('me', s);
+    });
+  },
   // ফোনে সেভ থাকা কার্ডের মেয়াদ মিলিয়ে নেয়; কিছু বদলালে true
   sync: function () {
     var l = Store.get('cards', []); if (!l.length) return Promise.resolve(false);

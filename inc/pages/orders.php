@@ -13,7 +13,7 @@ if ($id = (int)get('id')) {
   echo '<div class="cols"><div class="card"><h3>পণ্য</h3><table class="plain">';
   foreach (rows('SELECT i.*,p.image FROM order_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.order_id=?', [$id]) as $i) echo '<tr><td>', !empty($i['image']) ? '<img class="mini" src="../media.php?f=' . h($i['image']) . '" alt="">' : '', h($i['name']), '<small>', tk($i['price']), ' × ', bn($i['qty']), '</small></td><td><b>', tk($i['price'] * $i['qty']), '</b></td></tr>';
   echo '<tr><td>ডেলিভারি</td><td>', $o['delivery'] ? tk($o['delivery']) : 'ফ্রি', '</td></tr><tr class="sum"><td>মোট</td><td>', tk($o['total']), '</td></tr></table></div>';
-  $n = $o['user_id'] ? (int)val('SELECT COUNT(*) FROM orders WHERE user_id=?', [$o['user_id']]) : 1;
+  $n = $o['user_id'] ? (int)val('SELECT COUNT(*) FROM orders WHERE user_id=?', [$o['user_id']]) : (int)val('SELECT COUNT(*) FROM orders WHERE phone=?', [$o['phone']]);
   echo '<div class="card"><h3>কাস্টমার</h3><p class="who">', h($o['name']), '</p><p>', h($o['phone']), '<br>', nl2br(h($o['addr'])), '</p><p><small>অর্ডার করেছে ', when($o['created_at']), '<br>', $n > 1 ? 'এই কাস্টমারের মোট অর্ডার ' . bn($n) : 'এই কাস্টমারের প্রথম অর্ডার', '</small></p><div class="acts noprint"><a class="b" href="tel:', h($o['phone']), '">কল করুন</a><a class="ghost" target="_blank" rel="noopener" href="https://wa.me/88', h($o['phone']), '">হোয়াটসঅ্যাপ</a></div></div></div>';
   if (in_array($st, ['confirmed', 'shipped', 'delivered'], true)) {
     echo '<details class="card noprint"><summary>ভুল হলে অবস্থা বদলান</summary><div class="acts">'; foreach ($steps as $k) if ($k !== $st) echo btn('status', ['id' => $id, 'to' => $k], ORDER_STATUS[$k], 'ghost'); echo '</div></details>';

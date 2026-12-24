@@ -68,7 +68,7 @@ function change(id, n) {
   if (v <= 0) delete S.cart[id]; else S.cart[id] = v;
   Store.set('cart', S.cart); return !hit;
 }
-var NEED = { checkout: 1, orders: 1, sellers: 1, sellerform: 1, ledger: 1, profile: 1, notes: 1 };
+var NEED = { sellers: 1, sellerform: 1, ledger: 1, profile: 1 }; // শুধু এগুলোতে লগইন লাগে
 var LIVE = { home: 1, orders: 1, coupon: 1, add: 1, mycards: 1, winners: 1, notes: 1, draws: 1, sellers: 1, ledger: 1, account: 1 }; // নতুন তথ্য এলে যে পাতাগুলো আবার আঁকা যায়
 
 /* চলাচল */
@@ -82,12 +82,14 @@ window.appBack = back;
 var tt; function toast(m) { clear(); var e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = m; document.body.appendChild(e); clearTimeout(tt); tt = setTimeout(function () { e.remove(); }, 2600); }
 function resync() { Api.sync().then(function (ch) { if (ch && LIVE[cur().v] && !$('.pop') && !S.busy && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !($('#code') && $('#code').value)) { keep(); render(); } }); }
 function refresh() {
-  resync(); if (!D.token) return;
+  resync(); var old = D.me.notes.reduce(function (m, n) { return Math.max(m, n.id); }, 0); var was = JSON.stringify(D.me);
   Api.state().then(function () {
+    var nw = D.me.notes.filter(function (n) { return !n.seen && n.id > old; }); if (nw.length && old && cur().v !== 'notes' && !S.busy) toast('নতুন নোটিফিকেশন: ' + nw[0].title);
+    if (JSON.stringify(D.me) === was) return; // কিছু না বদলালে পাতা নড়ে না
     if (!LIVE[cur().v] || $('.pop') || S.busy || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     if ($('#code') && ($('#code').value || $('#name').value)) return;
     keep(); render();
-  }, function (e) { if (e.login) render(); });
+  }, function (e) { if (e.login) { render(); Api.state().catch(function () {}); } });
 }
 
 /* সাধারণ অংশ */
@@ -237,11 +239,11 @@ var V = {
   },
   checkout: function () {
     if (!items().length) return V.cart();
-    var u = D.me.user || {};
-    return head('অর্ডার নিশ্চিত করুন', 1, '') + '<main>' + field('name', 'নাম', u.name, 'text', 'আপনার পুরো নাম') + field('phone', 'মোবাইল নম্বর', u.phone, 'tel', '01XXXXXXXXX') + field('addr', 'ডেলিভারির ঠিকানা', u.addr, 'area', 'বাসা, রোড, এলাকা, জেলা') + ERR
+    var u = D.me.user || Store.get('ship', null) || Store.get('holder', {});
+    return head('অর্ডার নিশ্চিত করুন', 1, '') + '<main>' + (D.token ? '' : '<p class="mute" style="margin-bottom:14px">অ্যাকাউন্ট লাগবে না। নিচের তথ্য দিলেই অর্ডার হয়ে যাবে।</p>') + field('name', 'নাম', u.name, 'text', 'আপনার পুরো নাম') + field('phone', 'মোবাইল নম্বর', u.phone, 'tel', '01XXXXXXXXX') + field('addr', 'ডেলিভারির ঠিকানা', u.addr, 'area', 'বাসা, রোড, এলাকা, জেলা') + ERR
       + '<div class="box"><div class="row"><span>পণ্যের দাম (' + bn(count()) + 'টি)</span><b>' + tk(sum()) + '</b></div><div class="row"><span>ডেলিভারি</span><b>' + (fee() ? tk(fee()) : 'ফ্রি') + '</b></div><div class="row"><span>পেমেন্ট</span><b>ক্যাশ অন ডেলিভারি</b></div></div></main><div class="foot"><button class="btn gold" data-send data-act="order">অর্ডার করুন, ' + tk(sum() + fee()) + '</button></div>';
   },
-  done: function (id) { return head('অর্ডার হয়েছে', 1, '') + '<main>' + empty('অর্ডার নম্বর ' + bn(id), 'আমরা অর্ডারটি পেয়েছি। নিশ্চিত হলে নোটিফিকেশন পাবেন।', '<button class="btn" data-tab="orders">আমার অর্ডার দেখুন</button>') + '</main>'; },
+  done: function (id) { return head('অর্ডার হয়েছে', 1, '') + '<main>' + empty('অর্ডার নম্বর ' + bn(id), 'আমরা অর্ডারটি পেয়েছি। নিশ্চিত হলে এই অ্যাপেই নোটিফিকেশন পাবেন।', '<button class="btn" data-tab="orders">আমার অর্ডার দেখুন</button>') + '</main>'; },
   orders: function () {
     var l = D.me.orders;
     return head('আমার অর্ডার') + '<main>' + (l.length ? l.map(function (o) { return '<div class="box"><div class="row"><b>অর্ডার ' + bn(o.id) + '</b><span class="tag">' + esc(o.status) + '</span></div><p class="mute">' + day(o.created_at) + '</p><p style="margin:8px 0">' + o.items.map(function (i) { return esc(i.name) + ' × ' + bn(i.qty); }).join(', ') + '</p><span class="price">' + tk(o.total) + '</span></div>'; }).join('') : empty('এখনো কোনো অর্ডার নেই', 'অর্ডার করলে এখানে দেখা যাবে।', SHOPBTN)) + '</main>' + nav('orders');
@@ -327,7 +329,7 @@ var V = {
   profile: function () { var u = D.me.user || {}; return head('প্রোফাইল', 1, '') + '<main>' + field('name', 'নাম', u.name, 'text', 'আপনার পুরো নাম') + field('addr', 'ঠিকানা', u.addr, 'area', 'বাসা, রোড, এলাকা, জেলা') + '<p class="mute" style="margin-bottom:12px">মোবাইল নম্বর ' + esc(u.phone) + '</p>' + ERR + '<button class="btn" data-send data-act="profile">সেভ করুন</button></main>'; },
   account: function () {
     var u = D.me.user;
-    return head('অ্যাকাউন্ট') + '<main><div class="box"><b style="font-size:20px">' + (u ? esc(u.name) : 'লগইন করা নেই') + '</b><p class="mute">' + (u ? esc(u.phone) : 'অর্ডার করতে লগইন লাগে। কুপন অ্যাক্টিভ করতে লাগে না।') + '</p>' + (u ? '' : '<button class="btn sm" data-go="profile">লগইন করুন</button>') + '</div><div class="box menu" style="padding:0 14px">' + links() + (u ? '<button data-act="logout">' + I.out + '<span>লগআউট</span></button>' : '') + '</div></main>' + nav('account');
+    return head('অ্যাকাউন্ট') + '<main><div class="box"><b style="font-size:20px">' + (u ? esc(u.name) : 'লগইন করা নেই') + '</b><p class="mute">' + (u ? esc(u.phone) : 'অর্ডার, কুপন আর নোটিফিকেশনে লগইন লাগে না। লগইন করলে অন্য ফোন থেকেও নিজের অর্ডার দেখতে পারবেন।') + '</p>' + (u ? '' : '<button class="btn sm" data-go="profile">লগইন করুন</button>') + '</div><div class="box menu" style="padding:0 14px">' + links() + (u ? '<button data-act="logout">' + I.out + '<span>লগআউট</span></button>' : '') + '</div></main>' + nav('account');
   }
 };
 function theme() {
@@ -344,7 +346,7 @@ function render() {
   if (c.y) $('main').scrollTop = c.y;
   banInit(); if (c.v === 'product' && $('.gal')) { $('.gal').scrollLeft = S.pic * $('.gal').clientWidth; picAt(); }
   if (c.v === 'draws' || c.v === 'winners') Store.set('winseen', myWins().map(function (d) { return d.id; }));
-  if (c.v === 'notes' && D.token && D.me.notes.some(function (n) { return !n.seen; })) { var ns = D.me.notes; Api.call('seen').then(function () { ns.forEach(function (n) { n.seen = true; }); }, function () {}); }
+  if (c.v === 'notes' && D.me.notes.some(function (n) { return !n.seen; })) { var ns = D.me.notes; if (!D.token) Store.set('noteseen', ns[0].id); (D.token ? Api.call('seen') : Promise.resolve()).then(function () { ns.forEach(function (n) { n.seen = true; }); }, function () {}); }
 }
 
 /* কাজ */
@@ -365,8 +367,9 @@ var ACT = {
   seller: function () { send(function () { return Api.act('seller', { shop: v('shop'), owner: v('owner'), phone: v('phone'), addr: v('addr') }); }, function () { S.stack.pop(); if (cur().v !== 'sellers') S.stack.push({ v: 'sellers' }); render(); toast('আবেদন জমা হয়েছে'); }); },
   order: function () {
     var it = {}; items().forEach(function (x) { it[x.p.id] = x.q; });
-    send(function () { return Api.act('order', { name: v('name'), phone: v('phone'), addr: v('addr'), items: it, total: sum() + fee() }).catch(function (e) { return Api.boot().then(function () { throw e; }, function () { throw e; }); }); },
-      function (r) { S.cart = {}; Store.set('cart', S.cart); S.stack = [{ v: 'home' }, { v: 'done', a: r.id }]; render(); Api.boot().catch(function () {}); });
+    var o = { name: v('name'), phone: v('phone'), addr: v('addr'), items: it, total: sum() + fee() }, put = function () { return Api.act('order', o); };
+    send(function () { return put().catch(function (e) { if (e.login) return put(); throw e; }).catch(function (e) { return Api.boot().then(function () { throw e; }, function () { throw e; }); }); },
+      function (r) { if (!D.token) Store.set('ship', { name: o.name, phone: o.phone, addr: o.addr }); S.cart = {}; Store.set('cart', S.cart); S.stack = [{ v: 'home' }, { v: 'done', a: r.id }]; render(); Api.boot().catch(function () {}); });
   }
 };
 document.addEventListener('click', function (e) {
@@ -415,6 +418,8 @@ document.addEventListener('submit', function (e) {
     var l = Store.get('cards', []).filter(function (c) { return c.card_no !== r.card_no; }); Store.set('cards', [{ code: r.code, card_no: r.card_no, activated_at: r.activated_at, expires_at: r.expires_at }].concat(l)); Api.fresh(r.renewed || []); Store.set('holder', { name: v('name'), phone: v('phone') }); document.activeElement.blur(); go('unique', r); });
 });
 document.addEventListener('visibilitychange', function () { if (!document.hidden && D.boot) Api.boot().then(function () { theme(); refresh(); }, function () {}); });
+// অ্যাপ খোলা থাকলে প্রতি মিনিটে নতুন খবর দেখে
+setInterval(function () { if (!document.hidden && D.boot && !S.busy) refresh(); }, 60000);
 
 function start() {
   if (D.boot) { theme(); render(); } else $('#app').innerHTML = '<div class="wait">লোড হচ্ছে…</div>';
