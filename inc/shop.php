@@ -204,9 +204,35 @@ function find_cards(array $in): array {
 function raffle_base(string $t): string { return preg_replace('/ \([০-৯]+\)$/u', '', $t); }
 function raffle_no(string $t): int { return preg_match('/ \(([০-৯]+)\)$/u', $t, $m) ? (int)digits($m[1]) : 1; }
 function raffle_rows(string $base): array { return array_values(array_filter(rows('SELECT * FROM draws WHERE title LIKE ? ORDER BY id', [addcslashes($base, '%_\\') . '%']), fn($d) => raffle_base($d['title']) === $base)); }
+// র‍্যাফেলের ছক: ['total' => মোট ড্র, 'wins' => [মিল => [ড্র নম্বর, ...]]]; বসানো না থাকলে null
+function raffle_plan(string $base): ?array { $p = row('SELECT * FROM raffle_plans WHERE base=?', [$base]); return $p ? ['total' => (int)$p['total'], 'wins' => json_decode($p['wins'], true) ?: []] : null; }
+function raffle_done(string $base): int { $n = 0; foreach (raffle_rows($base) as $d) if ($d['status'] === 'done') $n = max($n, raffle_no($d['title'])); return $n; }
+// ওই নম্বর ড্রতে কোন মিল উঠবে; ০ মানে কেউ জিতবে না
+function plan_target(array $plan, int $no): int { foreach ($plan['wins'] as $m => $l) if (in_array($no, $l, true)) return (int)$m; return 0; }
+// ফর্ম থেকে ছক তৈরি। যে ড্র হয়ে গেছে তার হিসাব আর বদলায় না।
+function save_plan(string $base, $total, array $in): array {
+  $done = raffle_done($base); $was = raffle_plan($base); $total = (int)substr(digits($total), 0, 6); $wins = []; $used = [];
+  if ($total < 1 || $total > 500) throw new UserError('মোট ড্র ১ থেকে ৫০০-এর মধ্যে দিন।');
+  if ($total < $done) throw new UserError('এই র‍্যাফেলে ' . bn($done) . 'টি ড্র হয়ে গেছে, মোট তার কম দেওয়া যায় না।');
+  foreach (rows('SELECT matches FROM draw_rules ORDER BY matches DESC') as $r) {
+    $m = (int)$r['matches']; $l = array_values(array_filter($was['wins'][$m] ?? [], fn($n) => $n <= $done));
+    foreach (preg_split('/[^0-9]+/', en($in[$m] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $n) {
+      $n = (int)substr($n, 0, 6); if (in_array($n, $l, true)) continue;
+      if ($n < 1 || $n > $total) throw new UserError(bn($m) . ' মিলে ' . bn($n) . ' নম্বর ড্র দেওয়া হয়েছে, কিন্তু মোট ড্র ' . bn($total) . 'টি।');
+      if ($n <= $done) throw new UserError(bn($n) . ' নম্বর ড্র হয়ে গেছে, ওটাতে আর পুরস্কার বসানো যায় না।');
+      $l[] = $n;
+    }
+    foreach ($l as $n) { if (isset($used[$n])) throw new UserError(bn($n) . ' নম্বর ড্রতে দুইটা পুরস্কার দেওয়া হয়েছে। এক ড্রতে একটাই নম্বর ওঠে, তাই একটা রাখুন।'); $used[$n] = 1; }
+    sort($l); $wins[$m] = $l;
+  }
+  q('DELETE FROM raffle_plans WHERE base=?', [$base]); q('INSERT INTO raffle_plans (base,total,wins) VALUES (?,?,?)', [$base, $total, json_encode((object)$wins)]);
+  return ['total' => $total, 'wins' => $wins];
+}
+function plan_text(array $p): string { $o = []; foreach ($p['wins'] as $m => $l) if ($l) $o[] = $m . ' মিল ড্র ' . implode(',', $l); return 'মোট ' . $p['total'] . '; ' . ($o ? implode('; ', $o) : 'পুরস্কার নেই'); }
 // র‍্যাফেলের পরের ড্র; আগেরটা বাকি থাকলে সেটাই ফেরত দেয়। [id, নাম]
 function next_round(string $base): array {
   $no = 0; foreach (raffle_rows($base) as $d) { if ($d['status'] === 'ready') return [(int)$d['id'], $d['title']]; $no = max($no, raffle_no($d['title'])); }
+  $p = raffle_plan($base); if (!$p) throw new UserError('আগে এই র‍্যাফেলের ছক বসান: মোট কয়টা ড্র, কোন ড্রতে কোন পুরস্কার।'); if ($no >= $p['total']) throw new UserError('এই র‍্যাফেলের ' . bn($p['total']) . 'টি ড্র শেষ।');
   $t = $no ? $base . ' (' . bn($no + 1) . ')' : $base; q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$t, date('Y-m-d')]); $id = (int)db()->lastInsertId(); logit("নতুন ড্র: $t"); return [$id, $t];
 }
 // ড্রতে থাকবে: অ্যাক্টিভ, মেয়াদ আছে, ইউজার ব্লক নয়; সেটিংস চালু থাকলে আগের জেতা কার্ড বাদ
@@ -229,27 +255,14 @@ function number_like(string $card, int $run): string {
 }
 // যত মিল আছে তার সমান, না থাকলে ঠিক নিচের নিয়ম। $rules বড় থেকে ছোট সাজানো।
 function rule_for(array $rules, int $m): int { foreach ($rules as $r) if ($m >= $r['matches']) return (int)$r['matches']; return 0; }
-// নিয়মের সম্ভাবনা, ১০০ কোটির মধ্যে কত। every_n থাকলে "এত ড্রতে একবার", নইলে শতাংশ।
-const ODDS = 1000000000;
-function odds(array $r): int { if (($r['plan'] ?? '') !== '') return 0; $n = (int)($r['every_n'] ?? 0); return $n > 0 ? (int)round(ODDS / $n) : (int)round((float)$r['chance'] * ODDS / 100); }
-function pct(float $x): string { return bn(rtrim(rtrim(number_format($x, 7, '.', ''), '0'), '.')) . '%'; }
-// নিয়মে বসানো তারিখগুলো, আগেরটা আগে
-function rule_dates(array $r): array { return ($r['plan'] ?? '') === 'date' && $r['dates'] !== '' ? explode(',', $r['dates']) : []; }
-// আজকের বা আগের কোনো তারিখ বাকি থাকলে এই ড্রতেই উঠবে (তারিখের দিন ড্র না হলে পরের ড্রতে)
-function rule_due(array $r): bool { $d = rule_dates($r); return $d && $d[0] <= date('Y-m-d'); }
-function odds_text(array $r): string { if (($r['plan'] ?? '') === 'all') return 'প্রতি ড্রতে'; if (($r['plan'] ?? '') === 'date') return 'ঠিক করা তারিখে'; $n = (int)($r['every_n'] ?? 0); return $n === 1 ? 'প্রতি ড্রতে' : ($n > 1 ? 'গড়ে ' . bn(number_format($n)) . ' ড্রতে একবার' : pct((float)$r['chance'])); }
-// এই ড্রয়ের সর্বোচ্চ মিল; ০ মানে কেউ জিতবে না। আগে তারিখ বসানো পুরস্কার, তারপর সম্ভাবনার, শেষে "প্রতি ড্রতে"।
-function roll_target(array $rules): int {
-  foreach ($rules as $r) if (rule_due($r)) return (int)$r['matches'];
-  $x = random_int(1, ODDS); $sum = 0;
-  foreach ($rules as $r) { $sum += odds($r); if ($x <= $sum) return (int)$r['matches']; }
-  foreach ($rules as $r) if (($r['plan'] ?? '') === 'all') return (int)$r['matches'];
-  return 0;
-}
 // সমান সম্ভাবনায় একটি কার্ড নিয়ে তার সঙ্গে শুরু থেকে ঠিক $target টি সংখ্যা মেলে এমন নম্বর বানায়,
 // আর দেখে নেয় অন্য কোনো কার্ড তার চেয়ে বড় পুরস্কারে চলে যায়নি।
 function make_number(array $cards, array $rules, int $target): array {
   $best = null; $end = microtime(true) + 5; $n = count($cards);
+  if (!$target) { // কেউ জিতবে না: সবচেয়ে ছোট পুরস্কারের শুরুর সংখ্যাগুলো কোনো কার্ডেই নেই এমন নম্বর
+    $k = (int)end($rules)['matches']; $has = []; foreach ($cards as $c) $has[substr($c, 0, $k)] = 1;
+    for ($t = 0; $t < 200000; $t++) { $num = random_digits(10); if (isset($has[substr($num, 0, $k)])) continue; $max = 0; foreach ($cards as $c) $max = max($max, match_run($c, $num)); return [$num, $max]; }
+  }
   for ($t = 0; $t < 3000 && microtime(true) < $end; $t++) {
     $num = $target ? number_like($cards[random_int(0, $n - 1)], $target) : random_digits(10);
     $max = 0; foreach ($cards as $c) { $m = match_run($c, $num); if ($m > $max) $max = $m; }
@@ -263,14 +276,14 @@ function run_draw(int $id, int $adminId): void {
   tx(function () use ($id, $adminId) {
     $d = row('SELECT * FROM draws WHERE id=? FOR UPDATE', [$id]);
     if (!$d || $d['status'] !== 'ready') throw new UserError('এই ড্র আগেই হয়ে গেছে।');
-    $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC FOR UPDATE');
+    $rules = rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC');
     if (!$rules) throw new UserError('আগে ড্রয়ের নিয়ম ঠিক করুন।');
+    $plan = raffle_plan(raffle_base($d['title'])); if (!$plan) throw new UserError('এই র‍্যাফেলের ছক বসানো নেই। প্যানেলে লাকি ড্র থেকে আগে ছক বসান।');
+    $target = plan_target($plan, raffle_no($d['title'])); if ($target && !in_array($target, array_map(fn($r) => (int)$r['matches'], $rules), true)) throw new UserError('ছকে ' . bn($target) . ' মিলের পুরস্কার আছে, কিন্তু ড্রয়ের নিয়মে নেই। আগে নিয়মে যোগ করুন।');
     $pool = rows('SELECT c.id,c.card_no,c.user_id,c.holder_name name,c.holder_phone phone ' . pool_sql() . ' ORDER BY c.id', [now()]);
     if (!$pool) throw new UserError('ড্র করার মতো কোনো চালু কার্ড নেই।');
-    $target = roll_target($rules);
     [$num, $max] = make_number(array_column($pool, 'card_no'), $rules, $target);
     $by = array_column($rules, null, 'matches');
-    if ($target && rule_due($by[$target])) q('UPDATE draw_rules SET dates=? WHERE matches=?', [implode(',', array_slice(rule_dates($by[$target]), 1)), $target]); // এই তারিখটা কাজে লেগে গেছে
     foreach ($pool as $c) {
       $m = match_run($c['card_no'], $num); $r = rule_for($rules, $m); if (!$r) continue;
       q('INSERT INTO draw_winners (draw_id,coupon_id,user_id,card_no,name,phone,matches,title,prize) VALUES (?,?,?,?,?,?,?,?,?)',

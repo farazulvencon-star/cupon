@@ -119,4 +119,4 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .mid{display:flex;flex-direction:column;padding-bottom:16px}.mid>div{margin:auto 0;width:100%}.mid .opt:last-child{margin-bottom:0}
 .how li b.in{display:inline}.ex p.mute{margin-top:2px;font-weight:400}
 #code,#last4{text-transform:uppercase}#code::placeholder,#last4::placeholder{text-transform:none}
-.rule .pl{display:inline-block;margin-top:5px;background:#FFF1CC;color:var(--ink);border-radius:7px;padding:2px 9px;font-size:14px;font-weight:650}.big{margin:0 16px 14px;background:var(--gold);color:var(--ink);border-radius:10px;padding:10px 13px;font-weight:700}
+.raf .plan{padding:13px 16px;border-bottom:1px solid var(--line)}.raf .plan p{margin-top:9px;gap:10px}.raf .plan .tag{flex:none}

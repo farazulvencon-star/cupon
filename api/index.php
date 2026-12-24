@@ -31,23 +31,37 @@ function boot(): array {
     'banners' => rows('SELECT title,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock']),
       rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
-    'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ['matches' => (int)$r['matches'], 'title' => $r['title'], 'prize' => $r['prize'], 'plan' => $r['plan'], 'due' => rule_due($r), 'dates' => array_slice(rule_dates($r), 0, 12)], rows('SELECT * FROM draw_rules ORDER BY matches DESC')) : [],
-    'draws' => draws(),
+    'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ints($r, ['matches']), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
+    'draws' => $l = draws(),
+    'plans' => plans($l),
   ];
 }
 // ড্রয়ের ফল সবাই দেখতে পারে; মোবাইল নম্বরের মাঝখান ঢাকা থাকে
 // মঞ্চে অ্যানিমেশন শেষ হওয়ার আগে অ্যাপে যেন ফল ফাঁস না হয়
 const DRAW_DELAY = 100;
 function draws(): array {
-  $l = []; $open = date('Y-m-d H:i:s', time() - DRAW_DELAY);
-  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no,run_at FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 40") as $d) {
+  $l = $all = []; $open = date('Y-m-d H:i:s', time() - DRAW_DELAY);
+  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no,run_at FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 120") as $d) $all[] = $d;
+  $won = []; if ($all) foreach (rows('SELECT * FROM draw_winners WHERE draw_id IN (' . implode(',', array_fill(0, count($all), '?')) . ') ORDER BY matches DESC,id', array_column($all, 'id')) as $w) $won[$w['draw_id']][] = $w;
+  foreach ($all as $d) {
     $d['id'] = (int)$d['id']; $wait = $d['status'] === 'done' && $d['run_at'] > $open;
     if ($wait) { $d['status'] = 'ready'; $d['winning_no'] = $d['run_at'] = null; $d['winners'] = []; $l[] = $d; continue; }
     $d['winners'] = array_map(fn($w) => ['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize']],
-      rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id LIMIT 100', [$d['id']]));
+      array_slice($won[$d['id']] ?? [], 0, 100));
     $l[] = $d;
   }
   return $l;
+}
+// প্রতিটি র‍্যাফেলে কোন পুরস্কার কয়বার উঠবে আর কয়বার উঠে গেছে। কত নম্বর ড্রতে উঠবে সেটা অ্যাপে যায় না।
+function plans(array $draws): array {
+  $o = []; $rules = array_column(rows('SELECT matches,title,prize FROM draw_rules'), null, 'matches');
+  $done = []; foreach ($draws as $d) { $b = raffle_base($d['title']); $done[$b] ??= []; if ($d['status'] === 'done') $done[$b][] = raffle_no($d['title']); }
+  foreach ($done as $b => $nos) {
+    if (!$p = raffle_plan((string)$b)) continue; $w = [];
+    foreach ($p['wins'] as $m => $l) if ($l) $w[] = ['matches' => (int)$m, 'title' => $rules[$m]['title'] ?? '', 'prize' => $rules[$m]['prize'] ?? '', 'times' => count($l), 'given' => count(array_filter($l, fn($n) => $nos && $n <= max($nos)))];
+    $o[] = ['name' => (string)$b, 'total' => $p['total'], 'wins' => $w];
+  }
+  return $o;
 }
 function state(array $u): array {
   $id = (int)$u['id'];

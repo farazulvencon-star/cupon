@@ -24,13 +24,18 @@ document.querySelectorAll('form.find:not([method=post])').forEach(function (f) {
   b.onclick = function () { f.classList.toggle('fold'); }; f.classList.add('can'); f.insertBefore(b, f.querySelector('button'));
   if (!x.some(function (l) { return l.querySelector('input,select').value; })) f.classList.add('fold');
 });
-// ড্রয়ের নিয়ম: শতাংশ লিখলে কত ড্রতে একবার, আর সংখ্যা লিখলে কত শতাংশ, সঙ্গে সঙ্গে দেখায়
-function eq(f) {
-  var bn = function (s) { return String(s).replace(/\d/g, function (d) { return '০১২৩৪৫৬৭৮৯'[d]; }); };
-  var x = f.querySelector('[name="c[]"]').value.replace(/[০-৯]/g, function (d) { return '০১২৩৪৫৬৭৮৯'.indexOf(d); }).replace(/[%,\s]/g, ''), u = f.querySelector('[name="u[]"]').value, n = u === 'n', v = +x, t = ''; f.dataset.u = u;
-  var com = function (k) { return bn(String(k).replace(/\B(?=(\d{3})+(?!\d))/g, ',')); };
-  if (u === 'all') t = 'বড় কোনো পুরস্কার না উঠলে প্রতি ড্রতে এটা উঠবে।'; else if (u === 'date') { t = 'অন্য কোনো দিন উঠবে না। কাস্টমার অ্যাপে এই তারিখ দেখবে।'; var d = f.querySelectorAll('.dts input'), z = d[d.length - 1]; if (z.value) { z = z.cloneNode(); z.value = ''; z.removeAttribute('value'); d[0].parentNode.appendChild(z); } }
-  else if (x !== '' && !isNaN(v)) t = v === 0 ? (n ? '' : 'কখনো হবে না') : n ? (v >= 1 ? '= প্রতি ড্রতে ' + bn((100 / v).toFixed(7).replace(/0+$/, '').replace(/\.$/, '')) + '% সম্ভাবনা' : '') : v >= 100 ? '= প্রতি ড্রতেই হবে' : v > 50 ? '' : '= গড়ে প্রায় ' + com(Math.round(100 / v)) + ' ড্রতে একবার';
-  f.querySelector('.eq').textContent = t;
-}
-document.querySelectorAll('.rules fieldset').forEach(function (f) { eq(f); ['input', 'change'].forEach(function (k) { f.addEventListener(k, function () { eq(f); }); }); });
+// র‍্যাফেলের ছক: লেখার সঙ্গে সঙ্গে জানায় কোন ড্রতে কী উঠবে, ভুল থাকলে সেটাও
+document.querySelectorAll('.plan').forEach(function (f) {
+  var bn = function (s) { return String(s).replace(/\d/g, function (d) { return '০১২৩৪৫৬৭৮৯'[d]; }); }, en = function (s) { return s.replace(/[০-৯]/g, function (d) { return '০১২৩৪৫৬৭৮৯'.indexOf(d); }); };
+  function up() {
+    var n = +en(f.querySelector('[name=total]').value).replace(/\D/g, ''), at = {}, bad = '', out = [];
+    f.querySelectorAll('.pr').forEach(function (l) {
+      var nos = en(l.querySelector('input').value).split(/\D+/).filter(Boolean).map(Number), t = l.querySelector('b').textContent; l.classList.toggle('on', nos.length > 0);
+      nos.forEach(function (x) { if (x < 1 || x > n) bad = bad || 'মোট ড্র ' + bn(n) + 'টা, তাই ' + bn(x) + ' নম্বর ড্র হবে না।'; else if (at[x] && at[x] !== t) bad = bad || bn(x) + ' নম্বর ড্রতে দুইটা পুরস্কার পড়েছে।'; at[x] = t; });
+    });
+    Object.keys(at).forEach(function (x) { out.push('ড্র ' + bn(x) + '-এ ' + at[x]); });
+    var s = f.querySelector('.sum'); s.classList.toggle('bad', !!bad);
+    s.textContent = !n ? '' : bad || (out.length ? bn(n) + 'টা ড্রয়ের মধ্যে ' + bn(out.length) + 'টাতে পুরস্কার উঠবে: ' + out.join(', ') + '। বাকি ' + bn(n - out.length) + 'টাতে কেউ জিতবে না।' : bn(n) + 'টা ড্রয়ের একটাতেও কেউ জিতবে না।');
+  }
+  up(); f.addEventListener('input', up);
+});
