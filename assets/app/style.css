@@ -93,7 +93,7 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .my .mc{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.14);border-radius:10px;padding:9px 13px;margin-top:9px;font-size:21px;font-weight:700;letter-spacing:.05em;font-variant-numeric:tabular-nums}.my .mc small{font-size:14px;font-weight:500;letter-spacing:0}.my b{max-width:none}
 .how{margin-top:14px;padding:0}.how summary,.old summary{padding:14px;font-weight:650;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}.how summary::-webkit-details-marker,.old summary::-webkit-details-marker{display:none}
 .how summary:after,.old summary:after{content:"";width:9px;height:9px;border-right:2.5px solid var(--plum);border-bottom:2.5px solid var(--plum);transform:rotate(45deg);margin:-4px 5px 0 0}.how[open] summary:after,.old[open] summary:after{transform:rotate(-135deg);margin-top:4px}
-.how ol{list-style:none;counter-reset:s;padding:0 14px}.how li{counter-increment:s;position:relative;padding:0 0 15px 44px}.how li b{display:block}.how li:before{content:counter(s,bengali);position:absolute;left:0;top:0;width:31px;height:31px;border-radius:50%;background:var(--plum);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.how .st{list-style:none;counter-reset:s;padding:0 14px}.how .st li{counter-increment:s;position:relative;padding:0 0 15px 44px}.how .st li b{display:block}.how .st li:before{content:counter(s,bengali);position:absolute;left:0;top:0;width:31px;height:31px;border-radius:50%;background:var(--plum);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
 .ex{background:var(--bg);border-radius:0 0 14px 14px;padding:14px}.ex>span,.mine>span,.wl>span{display:block;color:var(--mute);font-size:14.5px;margin-bottom:5px}.ex .balls{margin-bottom:11px}.ex p{margin-top:9px;font-weight:600}
 .balls,.cells{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;max-width:380px}.balls i,.cells i{font-style:normal;font-weight:800;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:16px;font-variant-numeric:tabular-nums}
 .balls i{border-radius:50%;color:#062438;background:radial-gradient(circle,#fff 0 55%,var(--c) 58%)}.cells i{border-radius:7px;background:#EFEAF1;color:#8D7F92}.cells .hit{background:var(--gold);color:var(--ink)}
@@ -116,7 +116,7 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .tag.off{background:#EFEAF1;color:var(--mute)}.tag.gold{background:var(--gold);color:var(--ink)}
 .wins{padding:14px 16px 6px}.wins .balls{margin:5px 0 13px}.wins .row{gap:10px}.wins .cno,.wins span{font-variant-numeric:tabular-nums}.old .wins{padding-top:0}.winr.mine{margin:0 0 10px}
 .mid{display:flex;flex-direction:column;padding-bottom:16px}.mid>div{margin:auto 0;width:100%}.mid .opt:last-child{margin-bottom:0}
-.how li b.in{display:inline}.ex p.mute{margin-top:2px;font-weight:400}
+.how .st li b.in{display:inline}.ex p.mute{margin-top:2px;font-weight:400}
 #code,#last4{text-transform:uppercase}#code::placeholder,#last4::placeholder{text-transform:none}
 .raf .plan{padding:13px 16px;border-bottom:1px solid var(--line)}.raf .plan p{margin-top:9px;gap:10px}.raf .plan .tag{flex:none}
 
@@ -154,3 +154,4 @@ h2{font-size:19px;font-weight:700;margin:24px 0 12px}
 .run .f:after{animation:pzbar .16s ease-out calc(var(--i)*130ms + var(--k)*55ms + 250ms + var(--t)) both}
 .run li:first-child strong:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,#ffffffb3 50%,transparent 65%);transform:translateX(-100%);animation:pzshine 3.2s ease-in-out calc(1.2s + var(--t)) infinite}}
 @keyframes pzin{from{opacity:0;transform:translateY(14px)}}@keyframes pzline{from{transform:scaleY(0)}}@keyframes pzpop{from{transform:scale(.4)}}@keyframes pzbar{from{transform:scaleX(0)}}@keyframes pzshine{35%,to{transform:translateX(100%)}}
+.pzd>div{padding:0 14px 14px}.how+.how{margin-top:0}

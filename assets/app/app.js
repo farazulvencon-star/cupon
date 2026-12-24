@@ -46,7 +46,7 @@ function art(p) {
 }
 
 /* অবস্থা */
-var S = { stack: [{ v: 'home' }], cat: 0, q: '', cart: Store.get('cart', {}), fav: Store.get('fav', []), busy: false, mode: 'login', pq: 1, pic: 0 };
+var S = { dt: {}, stack: [{ v: 'home' }], cat: 0, q: '', cart: Store.get('cart', {}), fav: Store.get('fav', []), busy: false, mode: 'login', pq: 1, pic: 0 };
 function set(k) { return D.boot.settings[k] || ''; }
 function on(k) { return set('on_' + k) === '1'; }
 function prod(id) { return D.boot.products.filter(function (p) { return p.id === +id; })[0]; }
@@ -75,7 +75,7 @@ var LIVE = { home: 1, orders: 1, coupon: 1, add: 1, mycards: 1, winners: 1, note
 function cur() { return S.stack[S.stack.length - 1]; }
 function keep() { var m = $('main'); if (m) cur().y = m.scrollTop; }
 function clear() { var t = $('.toast'); if (t) t.remove(); }
-function go(v, a) { clear(); keep(); if (v === 'product') { S.pq = 1; S.pic = 0; } if (v === 'draws') S.pzAt = 0; S.stack.push({ v: v, a: a }); render(); refresh(); if (v === 'draws' || v === 'winners') Api.boot().then(function () { if (cur().v === v && !$('.pop')) { keep(); render(); } }, function () {}); }
+function go(v, a) { clear(); keep(); if (v === 'product') { S.pq = 1; S.pic = 0; } if (v === 'draws') { S.pzAt = 0; S.dt = {}; } S.stack.push({ v: v, a: a }); render(); refresh(); if (v === 'draws' || v === 'winners') Api.boot().then(function () { if (cur().v === v && !$('.pop')) { keep(); render(); } }, function () {}); }
 function tab(v) { clear(); S.stack = v === 'home' ? [{ v: 'home' }] : [{ v: 'home' }, { v: v }]; render(); refresh(); }
 function back() { clear(); if (closeMenu()) return; if (S.stack.length > 1) { S.stack.pop(); render(); } else if (window.Native) Native.exit(); }
 window.appBack = back;
@@ -175,11 +175,16 @@ function inDraw(d, mine) { return mine.filter(function (c) { return c.activated_
 // র‍্যাফেলের মোট ড্র, আর কোন পুরস্কার কয়বার উঠবে ও উঠে গেছে
 // পুরস্কারের তালিকা: ওপর থেকে নিচে এক লাইনে। ১০টি দাগের যতগুলো ভরা, শুরু থেকে ততগুলো মিলতে হবে
 function prizeList(p) {
-  return '<h2>শুরু থেকে কয়টা মিললে কী পাবেন</h2><div class="box"><ol class="pz">' + p.map(function (r, i) {
+  return '<details class="box how pzd" data-dt="pz"' + (S.dt.pz ? ' open' : '') + '><summary>শুরু থেকে কয়টা মিললে কী পাবেন</summary><div><ol class="pz">' + p.map(function (r, i) {
     var bars = ''; for (var k = 0; k < 10; k++) bars += '<i' + (k < r.matches ? ' class="f" style="--k:' + k + '"' : '') + '></i>';
     return '<li style="--i:' + i + '"><strong>' + bn(r.matches) + '</strong><div><p><b>' + esc(r.title) + '</b><span>' + (r.matches === 10 ? 'সব ১০টি মিললে' : 'প্রথম ' + bn(r.matches) + 'টি মিললে') + '</span></p>' + (r.prize ? '<p class="gift">' + esc(r.prize) + '</p>' : '') + '<div class="bars" aria-hidden="true">' + bars + '</div></div></li>';
-  }).join('') + '</ol><p class="mute">সব পুরস্কার প্রতিদিন ওঠে না। কোন র‍্যাফেলে কোনটা কয়বার উঠবে, নিচে লেখা আছে। যে ড্রতে পুরস্কার থাকে না, সেখানে কিছু সংখ্যা মিললেও পুরস্কার নেই।</p></div>';
+  }).join('') + '</ol><p class="mute">সব পুরস্কার প্রতিদিন ওঠে না। কোন র‍্যাফেলে কোনটা কয়বার উঠবে, নিচে লেখা আছে। যে ড্রতে পুরস্কার থাকে না, সেখানে কিছু সংখ্যা মিললেও পুরস্কার নেই।</p></div></details>';
 }
+// খোলা না বন্ধ মনে রাখে, যাতে পাতা আবার আঁকা হলে নিজে থেকে বন্ধ না হয়
+document.addEventListener('click', function (e) {
+  var m = e.target.closest('summary'), d = m && m.parentNode; if (!d || !d.dataset.dt) return;
+  S.dt[d.dataset.dt] = !d.open; if (d.dataset.dt === 'pz' && !d.open) { S.pzAt = 0; $('.pz').classList.remove('run'); setTimeout(prizeRun, 0); }
+});
 // তালিকা চোখের সামনে এলে একবার অ্যানিমেশন চলে; পাতা মাঝপথে আবার আঁকা হলে যেখানে ছিল সেখান থেকেই চলে
 function prizeRun() {
   var l = $('.pz'); if (!l) return;
@@ -307,7 +312,7 @@ var V = {
     return head('লাকি ড্র', 1, '') + '<main>'
       + (on_.length ? '<div class="pcard my"><b>আপনার ' + bn(on_.length) + 'টি কার্ড ড্রতে আছে</b>' + on_.slice(0, 5).map(function (c) { return '<span class="mc">' + esc(c.card_no) + '</span>'; }).join('') + '<p style="margin-top:10px">মেয়াদ ' + day(on_.map(function (c) { return c.expires_at; }).sort()[0]) + (on_.length > 1 ? ' থেকে শেষ হতে শুরু করবে' : ' পর্যন্ত') + '</p>' + (on_.length > 5 ? '<p>আরও ' + bn(on_.length - 5) + 'টি কার্ড আমার কুপন লিস্টে আছে</p>' : '') + '</div>'
         : on('coupon') ? '<div class="pcard my"><b>ড্রতে আপনার কোনো কার্ড নেই</b><p>কুপন অ্যাক্টিভ করলেই কার্ড নম্বর পাবেন, আর পরের ড্রতে থাকবেন।</p><button class="btn gold" style="margin-top:14px" data-go="add">কুপন অ্যাক্টিভ করুন</button><button class="btn sm clear" data-go="find">আগে করেছি, আমার কার্ড খুঁজুন</button></div>' : '')
-      + '<details class="box how"' + (G.some(function (g) { return g.done.length; }) ? '' : ' open') + '><summary>কীভাবে জিতবেন</summary><ol><li><b>কুপন অ্যাক্টিভ করুন</b>১০ সংখ্যার একটি কার্ড নম্বর পাবেন।</li><li><b>ড্রয়ের দিন</b>মেশিন থেকে ১০টি সংখ্যা উঠবে, সেটাই ড্র নম্বর।</li><li><b>মিলিয়ে দেখুন</b><b class="in">প্রথম সংখ্যা থেকে সিরিয়ালি</b> মিলতে হবে। যেখানে মিলবে না, গোনা সেখানেই শেষ।</li></ol><div class="ex"><span>ড্র নম্বর</span>' + balls(dr) + '<span>কার্ড নম্বর</span>' + cells(ex, dr) + '<p>নমুনা: এখানে শুরু থেকে ' + bn(hits(ex, dr)) + 'টি মিলেছে</p><p class="mute">এরপর 6 মেলেনি, তাই পরের 7 মিললেও ধরা হয়নি।</p></div></details>'
+      + '<details class="box how" data-dt="how"' + ((S.dt.how === undefined ? !G.some(function (g) { return g.done.length; }) : S.dt.how) ? ' open' : '') + '><summary>কীভাবে জিতবেন</summary><ol class="st"><li><b>কুপন অ্যাক্টিভ করুন</b>১০ সংখ্যার একটি কার্ড নম্বর পাবেন।</li><li><b>ড্রয়ের দিন</b>মেশিন থেকে ১০টি সংখ্যা উঠবে, সেটাই ড্র নম্বর।</li><li><b>মিলিয়ে দেখুন</b><b class="in">প্রথম সংখ্যা থেকে সিরিয়ালি</b> মিলতে হবে। যেখানে মিলবে না, গোনা সেখানেই শেষ।</li></ol><div class="ex"><span>ড্র নম্বর</span>' + balls(dr) + '<span>কার্ড নম্বর</span>' + cells(ex, dr) + '<p>নমুনা: এখানে শুরু থেকে ' + bn(hits(ex, dr)) + 'টি মিলেছে</p><p class="mute">এরপর 6 মেলেনি, তাই পরের 7 মিললেও ধরা হয়নি।</p></div></details>'
       + (p.length ? prizeList(p) : '')
       + '<h2>ড্র ও ফল</h2>' + (G.length ? G.map(function (g) {
         var old = g.done.slice(2);
