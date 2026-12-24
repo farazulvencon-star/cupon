@@ -30,7 +30,7 @@ function boot(): array {
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
     'banners' => rows('SELECT title,sub,color,art,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock']),
-      rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
+      rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art,p.images,p.specs FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
     'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => ints($r, ['matches']), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
     'draws' => $l = draws(),
     'plans' => plans($l),

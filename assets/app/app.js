@@ -11,6 +11,8 @@ var I = {
   plus: P + '<path d="M12 4.5v15M4.5 12h15"/></svg>',
   grid: P + '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><circle cx="17" cy="17" r="3.5"/></svg>',
   tick: P + '<path d="M2.5 8V6.5h19V8a4 4 0 000 8v1.5h-19V16a4 4 0 000-8zM14.5 7v2.5M14.5 11v2M14.5 14.5V17M6.5 12h4"/></svg>',
+  truck: P + '<path d="M2.5 5.5h11v11h-11zM13.5 9h4l4 4v3.5h-8"/><circle cx="7" cy="17.5" r="2" fill="#fff"/><circle cx="17" cy="17.5" r="2" fill="#fff"/></svg>',
+  cash: P + '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/></svg>',
   cup: P + '<path d="M7 3.5h10V10a5 5 0 01-10 0zM7 5.5H3.5C3.5 9 5 10.5 7.3 10.5M17 5.5h3.5c0 3.5-1.5 5-3.800 5M12 15v3.5M8 20.5h8"/></svg>',
   find: P + '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>',
   heart: P + '<path d="M12 20S3.5 15 3.5 8.8A4.6 4.6 0 0112 6.5a4.6 4.6 0 018.5 2.3C20.5 15 12 20 12 20z"/></svg>',
@@ -44,7 +46,7 @@ function art(p) {
 }
 
 /* অবস্থা */
-var S = { stack: [{ v: 'home' }], cat: 0, q: '', cart: Store.get('cart', {}), fav: Store.get('fav', []), busy: false, mode: 'login' };
+var S = { stack: [{ v: 'home' }], cat: 0, q: '', cart: Store.get('cart', {}), fav: Store.get('fav', []), busy: false, mode: 'login', pq: 1, pic: 0 };
 function set(k) { return D.boot.settings[k] || ''; }
 function on(k) { return set('on_' + k) === '1'; }
 function prod(id) { return D.boot.products.filter(function (p) { return p.id === +id; })[0]; }
@@ -73,7 +75,7 @@ var LIVE = { home: 1, orders: 1, coupon: 1, add: 1, mycards: 1, winners: 1, note
 function cur() { return S.stack[S.stack.length - 1]; }
 function keep() { var m = $('main'); if (m) cur().y = m.scrollTop; }
 function clear() { var t = $('.toast'); if (t) t.remove(); }
-function go(v, a) { clear(); keep(); S.stack.push({ v: v, a: a }); render(); refresh(); if (v === 'draws' || v === 'winners') Api.boot().then(function () { if (cur().v === v && !$('.pop')) { keep(); render(); } }, function () {}); }
+function go(v, a) { clear(); keep(); if (v === 'product') { S.pq = 1; S.pic = 0; } S.stack.push({ v: v, a: a }); render(); refresh(); if (v === 'draws' || v === 'winners') Api.boot().then(function () { if (cur().v === v && !$('.pop')) { keep(); render(); } }, function () {}); }
 function tab(v) { clear(); S.stack = v === 'home' ? [{ v: 'home' }] : [{ v: 'home' }, { v: v }]; render(); refresh(); }
 function back() { clear(); if (closeMenu()) return; if (S.stack.length > 1) { S.stack.pop(); render(); } else if (window.Native) Native.exit(); }
 window.appBack = back;
@@ -135,6 +137,10 @@ function quick() {
   var l = [['go', 'cats', 'grid', 'ক্যাটাগরি', D.boot.categories.length, 'c1'], ['tab', 'coupon', 'tick', 'কুপন', on('coupon'), 'c2'], ['go', 'draws', 'cup', 'লাকি ড্র', on('draw'), 'c3'], ['tab', 'orders', 'list', 'অর্ডার', on('shop'), 'c4'], ['go', 'sellers', 'shop', 'সেলার', on('seller') || isSeller(), 'c5']].filter(function (x) { return x[4]; });
   return l.length > 1 ? '<div class="quick">' + l.map(function (x) { return '<button class="' + x[5] + '" data-' + x[0] + '="' + x[1] + '"><i>' + I[x[2]] + '</i>' + x[3] + '</button>'; }).join('') + '</div>' : '';
 }
+// পণ্যের সব ছবি; আপলোড করা না থাকলে আঁকা ছবি
+function photos(p) { var l = (p.image ? [p.image] : []).concat(p.images ? p.images.split(',') : []); return l.length ? l.map(function (f) { return '<img src="' + SERVER + 'media.php?f=' + esc(f) + '" alt="' + esc(p.name) + '">'; }) : [art(p).replace('xMidYMid slice', 'xMidYMid meet')]; }
+function picAt() { var g = $('.gal'), c = $('.cnt'); if (!g || !c) return; c.textContent = bn(S.pic + 1) + ' / ' + bn(g.children.length); Array.prototype.forEach.call(document.querySelectorAll('.ths button'), function (b, i) { b.classList.toggle('on', i === S.pic); }); }
+document.addEventListener('scroll', function (e) { var g = e.target; if (!g.classList || !g.classList.contains('gal')) return; S.pic = Math.round(g.scrollLeft / g.clientWidth); picAt(); }, true);
 function filtered() { var q = S.q.trim().toLowerCase(); return D.boot.products.filter(function (p) { return (!S.cat || p.category_id === S.cat) && (!q || p.name.toLowerCase().indexOf(q) >= 0); }); }
 function field(id, l, v, type, ph, extra) { return '<div class="field"><label for="' + id + '">' + l + '</label>' + (type === 'area' ? '<textarea id="' + id + '" rows="3" maxlength="250" placeholder="' + ph + '">' + esc(v) + '</textarea>' : '<input id="' + id + '" type="' + type + '" maxlength="72" placeholder="' + ph + '" value="' + esc(v) + '" ' + (extra || '') + '>') + '</div>'; }
 var ERR = '<p class="err" id="err" role="alert"></p>';
@@ -205,9 +211,25 @@ var V = {
   },
   product: function (id) {
     var p = prod(id); if (!p) return head('প্রোডাক্ট', 1) + '<main>' + empty('প্রোডাক্টটি এখন আর নেই', '', SHOPBTN) + '</main>';
-    var f = S.fav.indexOf(p.id) >= 0;
-    return head(esc(p.name), 1, '<button class="ib" data-fav="' + p.id + '" aria-label="পছন্দ" aria-pressed="' + f + '">' + (f ? I.heartOn : I.heart) + '</button>' + cartBtn())
-      + '<main><div class="pic hero">' + art(p) + '</div><h2 class="pt">' + esc(p.name) + '</h2><p class="mute">' + esc(p.unit) + '</p><p style="margin:8px 0 14px">' + price(p) + '</p><p class="desc">' + esc(p.description) + '</p><p class="deliv">' + (fee() ? 'ডেলিভারি চার্জ ' + tk(fee()) : 'হোম ডেলিভারি ফ্রি') + '<br>' + esc(set('pay_note') || 'পণ্য হাতে পেয়ে টাকা দিন।') + '</p></main>' + (on('shop') ? '<div class="foot">' + addBtn(p, '') + '</div>' : '');
+    var f = S.fav.indexOf(p.id) >= 0, pics = photos(p), n = pics.length, out = p.stock !== null && p.stock <= 0, cat = D.boot.categories.filter(function (c) { return c.id === p.category_id; })[0];
+    var save = p.old_price ? p.old_price - p.price : 0, inCart = S.cart[p.id] || 0, wa = set('whatsapp'), ph = set('phone');
+    var rows = (p.specs || '').split('\n').map(function (l) { var k = l.indexOf(':'); return k < 0 ? [l.trim(), ''] : [l.slice(0, k).trim(), l.slice(k + 1).trim()]; }).filter(function (x) { return x[0]; });
+    var info = function (ic, t, m) { return '<div><i>' + I[ic] + '</i><span><b>' + t + '</b>' + (m ? '<span class="mute">' + m + '</span>' : '') + '</span></div>'; };
+    var same = D.boot.products.filter(function (x) { return x.id !== p.id; }).sort(function (a, b) { return (b.category_id === p.category_id) - (a.category_id === p.category_id); }).slice(0, 6);
+    return head('প্রোডাক্ট', 1, '<button class="ib" data-fav="' + p.id + '" aria-label="পছন্দ" aria-pressed="' + f + '">' + (f ? I.heartOn : I.heart) + '</button>' + cartBtn())
+      + '<main class="pd"><div class="galw"><div class="gal">' + pics.map(function (x) { return '<div class="pic">' + x + '</div>'; }).join('') + '</div>' + (save ? '<span class="off">' + bn(Math.max(1, Math.round(save / p.old_price * 100))) + '% ছাড়</span>' : '') + (n > 1 ? '<span class="cnt" aria-hidden="true"></span>' : '') + '</div>'
+      + (n > 1 ? '<div class="ths">' + pics.map(function (x, i) { return '<button class="pic" data-pic="' + i + '" aria-label="ছবি ' + bn(i + 1) + '">' + x + '</button>'; }).join('') + '</div>' : '')
+      + '<section class="pcd">' + (cat ? '<button class="pcat" data-link="cat:' + cat.id + '">' + esc(cat.name) + '</button>' : '') + '<h2 class="pt">' + esc(p.name) + '</h2>' + (p.unit ? '<p class="mute">' + esc(p.unit) + '</p>' : '')
+      + '<p class="pp"><b>' + tk(p.price) + '</b>' + (p.old_price ? '<s>' + tk(p.old_price) + '</s><span class="sv">' + tk(save) + ' সাশ্রয়</span>' : '') + '</p>'
+      + '<p class="stk' + (out ? ' no' : p.stock !== null && p.stock <= 5 ? ' low' : '') + '">' + (out ? 'এখন স্টকে নেই' : p.stock !== null && p.stock <= 5 ? 'স্টকে আর ' + bn(p.stock) + 'টি আছে' : 'স্টকে আছে') + '</p>'
+      + (on('shop') && !out ? '<div class="row pqr"><span><b>কয়টি নেবেন</b>' + (inCart ? '<br><span class="mute">কার্টে আছে ' + bn(inCart) + 'টি</span>' : '') + '</span><div class="qty"><button data-pq="-1" aria-label="কমান">−</button><span id="pq">' + bn(S.pq) + '</span><button data-pq="1" aria-label="বাড়ান">+</button></div></div>' : '') + '</section>'
+      + '<section class="pcd inf">' + info('truck', fee() ? 'ডেলিভারি চার্জ ' + tk(fee()) : 'হোম ডেলিভারি ফ্রি', 'আপনার ঠিকানায় পৌঁছে দেওয়া হবে') + info('cash', 'ক্যাশ অন ডেলিভারি', esc(set('pay_note') || 'পণ্য হাতে পেয়ে টাকা দিন।'))
+      + (set('help_text') ? '<button data-go="help">' + '<i>' + I.info + '</i><span><b>সাহায্য ও শর্ত</b><span class="mute">ফেরত ও অন্যান্য নিয়ম দেখুন</span></span></button>' : '') + '</section>'
+      + (p.description ? '<section class="pcd"><h3>বিবরণ</h3><p class="desc">' + esc(p.description) + '</p></section>' : '')
+      + (rows.length ? '<section class="pcd"><h3>বিস্তারিত</h3><dl>' + rows.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl></section>' : '')
+      + (ph || wa ? '<section class="pcd"><h3>এই পণ্য নিয়ে প্রশ্ন আছে?</h3><div class="ask">' + (ph ? '<button class="btn line" data-act="call">কল করুন</button>' : '') + (wa ? '<button class="btn line" data-act="wa">হোয়াটসঅ্যাপ</button>' : '') + '</div></section>' : '')
+      + (same.length ? '<h3 class="more">আরও দেখুন</h3><div class="rel">' + same.map(function (x) { return '<button data-go="product" data-a="' + x.id + '"><span class="pic">' + art(x) + '</span><b>' + esc(x.name) + '</b><span class="price">' + tk(x.price) + '</span></button>'; }).join('') + '</div>' : '')
+      + '</main>' + (on('shop') ? '<div class="foot two">' + (out ? '<button class="btn" disabled>স্টক নেই</button>' : '<button class="btn line" data-act="pcart">কার্টে নিন</button><button class="btn gold" data-act="pbuy">এখনই কিনুন<small id="pt">' + tk(p.price * S.pq) + '</small></button>') + '</div>' : '');
   },
   cart: function () {
     var l = items(); if (!l.length) return head('কার্ট', 1, '') + '<main>' + empty('কার্ট খালি', 'পছন্দের প্রোডাক্ট কার্টে নিন।', SHOPBTN) + '</main>';
@@ -320,7 +342,7 @@ function render() {
   if (set('app_off') === '1') { $('#app').innerHTML = head(esc(set('shop_name')), 0, '') + '<main>' + empty('অ্যাপ এখন বন্ধ আছে', esc(set('app_off_msg') || 'কিছুক্ষণ পর আবার আসুন।')) + '</main>'; return; }
   var c = cur(); $('#app').innerHTML = NEED[c.v] && !D.token ? V.auth() : V[c.v](c.a);
   if (c.y) $('main').scrollTop = c.y;
-  banInit();
+  banInit(); if (c.v === 'product' && $('.gal')) { $('.gal').scrollLeft = S.pic * $('.gal').clientWidth; picAt(); }
   if (c.v === 'draws' || c.v === 'winners') Store.set('winseen', myWins().map(function (d) { return d.id; }));
   if (c.v === 'notes' && D.token && D.me.notes.some(function (n) { return !n.seen; })) { var ns = D.me.notes; Api.call('seen').then(function () { ns.forEach(function (n) { n.seen = true; }); }, function () {}); }
 }
@@ -329,6 +351,8 @@ function render() {
 function openUrl(u) { if (window.Native && Native.open) Native.open(u); else window.open(u, '_blank', 'noopener'); }
 function copy(t) { if (window.Native) Native.copy(t); else if (navigator.clipboard) navigator.clipboard.writeText(t); toast('নম্বর কপি হয়েছে'); }
 var ACT = {
+  pcart: function () { var id = cur().a, ok = change(id, S.pq); S.pq = 1; keep(); render(); toast(ok ? 'কার্টে যোগ হয়েছে' : 'স্টকে যা আছে সবটা কার্টে নেওয়া হয়েছে'); },
+  pbuy: function () { var id = cur().a, had = S.cart[id] || 0; if (had < S.pq) change(id, S.pq - had); go(items().length > 1 || sum() < +set('min_order') ? 'cart' : 'checkout'); }, // কার্টে অন্য পণ্যও থাকলে আগে কার্ট দেখায়
   mylist: function () { S.stack = [{ v: 'home' }, { v: 'coupon' }]; go('mycards'); },
   menu: function () { if (!closeMenu()) openMenu(); },
   mode: function () { S.mode = S.mode === 'login' ? 'register' : 'login'; render(); },
@@ -349,6 +373,11 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!(b && b.dataset.act === 'menu')) closeMenu();
   if (!b || b.disabled) return; var d = b.dataset;
   if ('back' in d) back();
+  else if (d.pic) { var gl = $('.gal'); gl.scrollTo({ left: d.pic * gl.clientWidth, behavior: 'smooth' }); }
+  else if (d.pq) {
+    var pr = prod(cur().a), mx = pr.stock !== null ? Math.min(99, pr.stock) : 99, q = S.pq + +d.pq; if (q > mx) toast(mx < 99 ? 'স্টকে মাত্র ' + bn(mx) + 'টি আছে' : 'একবারে সর্বোচ্চ ৯৯টি নেওয়া যায়');
+    S.pq = Math.max(1, Math.min(mx, q)); $('#pq').textContent = bn(S.pq); $('#pt').textContent = tk(pr.price * S.pq);
+  }
   else if (d.ban) { B.hold = Date.now() + 5000; banGo(+d.ban, true); }
   else if (d.go) go(d.go, d.a);
   else if (d.tab) tab(d.tab);

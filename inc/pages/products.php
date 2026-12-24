@@ -3,23 +3,34 @@ if ($do === 'save') {
   $id = (int)post('id'); $cur = $id ? row('SELECT * FROM products WHERE id=?', [$id]) : null; if ($id && !$cur) throw new UserError('প্রোডাক্ট পাওয়া যায়নি।');
   $price = money('price', 'দাম লিখুন।'); $op = digits(post('old_price')); $st = digits(post('stock'));
   $v = ['category_id' => (int)post('category_id') ?: null, 'name' => text(post('name'), 120, 'প্রোডাক্টের নাম লিখুন।'), 'unit' => text(post('unit'), 60),
-    'price' => $price, 'old_price' => $op !== '' && (int)$op > $price ? min((int)$op, 99999999) : null, 'stock' => $st === '' ? null : min((int)$st, 9999999), 'description' => text(post('description'), 3000), 'sort' => min((int)digits(post('sort')), 999999), 'active' => post('active') ? 1 : 0];
+    'price' => $price, 'old_price' => $op !== '' && (int)$op > $price ? min((int)$op, 99999999) : null, 'stock' => $st === '' ? null : min((int)$st, 9999999), 'description' => text(post('description'), 3000), 'specs' => text(post('specs'), 2000), 'sort' => min((int)digits(post('sort')), 999999), 'active' => post('active') ? 1 : 0];
   $img = upload('image', 900); if ($img) { $v['image'] = $img; if ($cur) drop_image($cur['image']); }
+  $more = $cur && $cur['images'] !== '' ? explode(',', $cur['images']) : []; $keep = [];
+  for ($i = 0; $i < 4; $i++) {
+    $o = $more[$i] ?? ''; $n = upload('more' . $i, 900); if ($o !== '' && ($n || post('rm' . $i))) { drop_image($o); $o = ''; }
+    if ($n || $o !== '') $keep[] = $n ?: $o;
+  }
+  $v['images'] = implode(',', $keep);
   if ($cur) q('UPDATE products SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($v))) . ' WHERE id=?', [...array_values($v), $id]);
   else { $v['created_at'] = now(); q('INSERT INTO products (' . implode(',', array_keys($v)) . ') VALUES (' . implode(',', array_fill(0, count($v), '?')) . ')', array_values($v)); }
   logit(($cur ? 'প্রোডাক্ট বদল: ' : 'নতুন প্রোডাক্ট: ') . $v['name'] . ', ' . $price . ' টাকা'); flash('প্রোডাক্ট সেভ হয়েছে।'); go('?p=products');
 }
-if ($do === 'del') { $c = row('SELECT * FROM products WHERE id=?', [(int)post('id')]); if ($c) { q('DELETE FROM products WHERE id=?', [$c['id']]); drop_image($c['image']); logit('প্রোডাক্ট মুছেছে: ' . $c['name']); } flash('প্রোডাক্ট মুছে গেছে।'); go('?p=products'); }
+if ($do === 'del') { $c = row('SELECT * FROM products WHERE id=?', [(int)post('id')]); if ($c) { q('DELETE FROM products WHERE id=?', [$c['id']]); foreach (array_filter([$c['image'], ...explode(',', $c['images'])]) as $o) drop_image($o); logit('প্রোডাক্ট মুছেছে: ' . $c['name']); } flash('প্রোডাক্ট মুছে গেছে।'); go('?p=products'); }
 
 if (isset($_GET['id'])) {
   $id = (int)get('id'); $x = $id ? row('SELECT * FROM products WHERE id=?', [$id]) : null;
   $r = $old + ($x ?? ['active' => 1]); if ($old) $r['active'] = isset($old['active']);
   $title = $x ? 'প্রোডাক্ট বদলান' : 'নতুন প্রোডাক্ট'; $g = fn($k) => $r[$k] ?? '';
+  $slots = function (?array $x): string { // আরও ৪টা পর্যন্ত ছবি
+    $m = $x && $x['images'] !== '' ? explode(',', $x['images']) : []; $o = '<div class="f"><span>আরও ছবি (সর্বোচ্চ ৪টা)</span><div class="slots">';
+    for ($i = 0; $i < 4; $i++) $o .= '<div>' . (isset($m[$i]) ? '<img src="../media.php?f=' . h($m[$i]) . '" alt=""><label class="chk"><input type="checkbox" name="rm' . $i . '" value="1"> সরান</label>' : '<i></i>') . '<input type="file" name="more' . $i . '" accept="image/jpeg,image/png,image/webp" aria-label="বাড়তি ছবি ' . bn($i + 1) . '"></div>';
+    return $o . '</div></div>';
+  };
   echo form('save', ['id' => $id], 'enctype="multipart/form-data" class="card"'), input('name', 'নাম', $g('name'), 'required'), input('unit', 'পরিমাণ', $g('unit'), 'placeholder="যেমন: ৫০০ গ্রাম"'),
     '<div class="two">', input('price', 'দাম (টাকা)', $g('price'), 'inputmode="numeric" required'), input('old_price', 'আগের দাম', $g('old_price'), 'inputmode="numeric"', 'ছাড় দেখাতে চাইলে'), '</div>',
     '<div class="two">', input('stock', 'স্টক', $g('stock'), 'inputmode="numeric"', 'ফাঁকা রাখলে সীমাহীন'), input('sort', 'ক্রম', $g('sort'), 'inputmode="numeric"', 'ছোট সংখ্যা আগে দেখায়'), '</div>',
     select('category_id', 'ক্যাটাগরি', ['' => 'কোনোটি না'] + array_column(rows('SELECT id,name FROM categories ORDER BY sort,id'), 'name', 'id'), $g('category_id')),
-    area('description', 'বিবরণ', $g('description')), !empty($x['image']) ? '<img class="prev" src="../media.php?f=' . h($x['image']) . '" alt="এখনকার ছবি">' : '', '<label class="f"><span>ছবি</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>', check('active', 'অ্যাপে দেখাও', (bool)$g('active')), '<button>সেভ করুন</button></form>';
+    area('description', 'বিবরণ', $g('description')), area('specs', 'বিস্তারিত তথ্য (প্রতি লাইনে একটা, মাঝে : চিহ্ন)', $g('specs')), '<p class="help"><small>যেমন<br>ওজন: ৫০০ গ্রাম<br>মেয়াদ: ২ বছর<br>তৈরি: বাংলাদেশ</small></p>', !empty($x['image']) ? '<img class="prev" src="../media.php?f=' . h($x['image']) . '" alt="এখনকার ছবি">' : '', '<label class="f"><span>প্রধান ছবি</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>', $slots($x), check('active', 'অ্যাপে দেখাও', (bool)$g('active')), '<button>সেভ করুন</button></form>';
   if ($x) echo btn('del', ['id' => $id], 'প্রোডাক্ট মুছুন', 'danger', 'প্রোডাক্টটি মুছবেন? আগের অর্ডারে এর নাম থেকে যাবে।');
   return;
 }

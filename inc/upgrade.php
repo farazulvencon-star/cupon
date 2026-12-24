@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 8;
+const SCHEMA = 9;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -43,6 +43,13 @@ function upgrade_db(): void {
       ] as $i => $b) q('INSERT INTO banners (title,sub,color,art,link,image,sort) VALUES (?,?,?,?,?,?,?)', [...$b, '', ($i + 1) * 10]);
       q("INSERT INTO settings (k,v) VALUES ('schema','8') ON DUPLICATE KEY UPDATE v=VALUES(v)");
     });
+  }
+  if ($v < 9) { // প্রোডাক্টের বাড়তি ছবি ও বিস্তারিত তথ্য
+    foreach (["images VARCHAR(200) NOT NULL DEFAULT ''", "specs VARCHAR(2000) NOT NULL DEFAULT ''"] as $c)
+      try { q('SELECT ' . strtok($c, ' ') . ' FROM products LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE products ADD COLUMN $c"); }
+    // নমুনার কম্বো প্যাকের বিবরণ কেউ না বদলে থাকলে সেটাই তালিকা করে সাজানো
+    q('UPDATE products SET description=?,specs=? WHERE id=1 AND description=?', ['সারা মাসের ঘর পরিষ্কার, নিজের যত্ন আর রান্নার দরকারি ৮টি পণ্য একসঙ্গে, এক প্যাকে।', "ডিটারজেন্ট: ২টি\nডিশওয়াশ: ২টি\nসাবান: ২টি\nমরিচের গুঁড়া: ১টি\nহলুদের গুঁড়া: ১টি", 'ডিটারজেন্ট ২টি, ডিশওয়াশ ২টি, সাবান ২টি, মরিচের গুঁড়া ১টি ও হলুদের গুঁড়া ১টি।']);
+    q("INSERT INTO settings (k,v) VALUES ('schema','9') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}
