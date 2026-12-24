@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 14;
+const SCHEMA = 15;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -82,6 +82,11 @@ function upgrade_db(): void {
   if ($v < 14) { // ড্রয়ের লাইভ ভিডিও
     db()->exec("CREATE TABLE IF NOT EXISTS lives ( id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, day DATE NOT NULL, yt VARCHAR(11) NOT NULL, title VARCHAR(120) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, KEY k_live_day (day) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     q("INSERT INTO settings (k,v) VALUES ('schema','14') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 15) { // লোগোর রঙে সাজানো; প্যানেল থেকে কেউ রং বদলে থাকলে সেটা থাকে
+    foreach ([['color_main', '#4A1D52', '#D80100'], ['color_accent', '#FFB31A', '#151313']] as [$k, $old, $new]) q('UPDATE settings SET v=? WHERE k=? AND v=?', [$new, $k, $old]);
+    foreach ([['লাকি ড্রতে অংশ নিন', '#0B6E5F', '#D80100'], ['মাসিক কম্বো প্যাক', '#FFC94D', '#151313'], ['রান্নাঘরের বাজার', '#B8321F', '#D80100'], ['পণ্য হাতে পেয়ে টাকা দিন', '#1F4F9C', '#151313']] as [$t, $old, $new]) q('UPDATE banners SET color=? WHERE title=? AND color=?', [$new, $t, $old]);
+    q("INSERT INTO settings (k,v) VALUES ('schema','15') ON DUPLICATE KEY UPDATE v=VALUES(v)"); bump();
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}

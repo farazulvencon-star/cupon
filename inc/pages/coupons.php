@@ -25,9 +25,9 @@ if ($id = (int)get('id')) {
     logit(($as === 'csv' ? 'কুপন শিট নামানো: ' : 'কুপন শিট প্রিন্ট: ') . $b['name']);
     if ($as === 'csv') xlsx_out('coupons-' . $id, 'কুপন শিট: ' . $b['name'], ['ক্রমিক', 'কুপন নম্বর', 'সেলার'], array_map(fn($c) => [$c['serial'], g4($c['code']), $c['shop']], $l));
     while (ob_get_level()) ob_end_clean();
-    $c1 = preg_match('/^#[0-9a-f]{6}$/i', setting('color_main')) ? setting('color_main') : '#4A1D52';
+    $c1 = preg_match('/^#[0-9a-f]{6}$/i', setting('color_main')) ? setting('color_main') : '#D80100';
     echo '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>', h($b['name']), '</title><link rel="stylesheet" href="../assets/print.css"><script src="../assets/admin.js" defer></script></head><body style="--c:', $c1, '"><p class="noprint"><button type="button" data-print>প্রিন্ট করুন</button> A4 কাগজ, ', bn(count($l)), 'টি অব্যবহৃত কুপন</p>';
-    foreach (array_chunk($l, 10) as $page) { echo '<section>'; foreach ($page as $c) echo '<div class="cp"><b>', setting('logo') !== '' ? '<img src="../media.php?f=' . h(setting('logo')) . '" alt="">' : '', h(setting('shop_name')), '</b><span>কুপন নম্বর <i>ক্রমিক ', bn($c['serial']), '</i></span><strong>', g4($c['code']), '</strong><small>অ্যাপের "কুপন" পাতায় এই নম্বর দিয়ে অ্যাক্টিভ করুন।</small></div>'; echo '</section>'; }
+    foreach (array_chunk($l, 10) as $page) { echo '<section>'; foreach ($page as $c) echo '<div class="cp"><b>', '<img src="' . h(logo_src()) . '" alt="">', h(setting('shop_name')), '</b><span>কুপন নম্বর <i>ক্রমিক ', bn($c['serial']), '</i></span><strong>', g4($c['code']), '</strong><small>অ্যাপের "কুপন" পাতায় এই নম্বর দিয়ে অ্যাক্টিভ করুন।</small></div>'; echo '</section>'; }
     echo $l ? '' : '<p>এই সীমায় আর অব্যবহৃত কুপন নেই।</p>', '</body></html>'; exit;
   }
   $title = $b['name']; $t = row("SELECT $SUMS FROM coupons c WHERE c.batch_id=?", [$id]); $u = fn($s, $l, $n) => '<a href="?p=cards&b=' . $id . ($s ? '&s=' . $s : '') . '"><span>' . $l . '</span><b>' . bn((int)$n) . '</b></a>';

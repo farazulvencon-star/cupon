@@ -41,7 +41,6 @@ try {
 
   $demo = !$d; if ($id && !$d) go('?p=draws');
   $data = ['csrf' => csrf(), 'demo' => $demo, 'pool' => $demo ? 0 : pool_count(), 'result' => $d && $d['status'] === 'done' ? stage_result($id) : null];
-  $logo = setting('logo');
 } catch (PDOException $e) { error_log((string)$e); http_response_code(500); exit('ডাটাবেজে সমস্যা হয়েছে।'); }
 ?><!DOCTYPE html>
 <html lang="bn">
@@ -57,7 +56,7 @@ try {
 <canvas id="cv" aria-hidden="true"></canvas>
 <main>
   <header>
-    <?php if ($logo !== ''): ?><img src="../media.php?f=<?= h($logo) ?>" alt=""><?php endif ?>
+    <img src="<?= h(logo_src()) ?>" alt="">
     <h1><?= h(setting('shop_name')) ?></h1>
   </header>
   <?php if ($demo): ?><p class="demo">মহড়া চলছে, এটা আসল ড্র নয়</p><?php endif ?>

@@ -18,7 +18,7 @@ $form = function (array $b) use ($LINKS, $ARTS, $old): string {
   $id = $b['id'] ?? 0; $o = $old && (int)($old['id'] ?? 0) === (int)$id && isset($old['title']) ? $old : $b; $img = $b['image'] ?? '';
   return form('save', ['id' => $id], 'enctype="multipart/form-data" class="bform" data-image="' . h($img) . '"')
     . '<div class="bprev" aria-hidden="true"></div>' . input('title', 'বড় লেখা', $o['title'] ?? '', 'maxlength="120" required') . input('sub', 'ছোট লেখা', $o['sub'] ?? '', 'maxlength="160"')
-    . '<div class="two">' . input('color', 'রং', $o['color'] ?? '#4A1D52', 'type="color"') . select('art', 'আঁকা ছবি', $ARTS, $o['art'] ?? 'gift') . '</div>'
+    . '<div class="two">' . input('color', 'রং', $o['color'] ?? '#D80100', 'type="color"') . select('art', 'আঁকা ছবি', $ARTS, $o['art'] ?? 'gift') . '</div>'
     . '<div class="two">' . select('link', 'চাপলে কোথায় যাবে', $LINKS, $o['link'] ?? '') . input('sort', 'ক্রম (ছোট সংখ্যা আগে)', $o['sort'] ?? '', 'inputmode="numeric"') . '</div>'
     . '<label class="f"><span>নিজের ছবি দিতে চাইলে</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp"><small>মাপ ১২০০ × ৪৮০। ছবি দিলে ওপরের লেখা আর রং দেখাবে না, শুধু ছবিটা দেখাবে।</small></label>'
     . ($img !== '' ? '<label class="chk"><input type="checkbox" name="noimg" value="1"> ছবি সরিয়ে লেখা দেখান</label>' : '') . '<button>' . ($id ? 'সেভ করুন' : 'যোগ করুন') . '</button></form>';

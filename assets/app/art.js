@@ -18,6 +18,6 @@ var BANNER_ART = {
 function bannerHtml(b, server) {
   var e = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
   if (b.image) return '<img src="' + server + 'media.php?f=' + e(b.image) + '" alt="' + e(b.title) + '">';
-  var c = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#4A1D52', l = [1, 3, 5].reduce(function (s, i, k) { var v = parseInt(c.substr(i, 2), 16) / 255; return s + [.2126, .7152, .0722][k] * (v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); }, 0);
+  var c = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#D80100', l = [1, 3, 5].reduce(function (s, i, k) { var v = parseInt(c.substr(i, 2), 16) / 255; return s + [.2126, .7152, .0722][k] * (v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); }, 0);
   return '<span class="tban' + (l > .3 ? ' dark' : '') + '" style="background:' + c + '"><span class="tx"><b>' + e(b.title) + '</b>' + (b.sub ? '<span>' + e(b.sub) + '</span>' : '') + '</span>' + (BANNER_ART[b.art] ? '<svg viewBox="-6 0 126 120" aria-hidden="true">' + BANNER_ART[b.art] + '</svg>' : '') + '</span>';
 }
