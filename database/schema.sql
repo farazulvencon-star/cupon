@@ -126,7 +126,7 @@ CREATE TABLE draw_winners (
 -- user_id NULL মানে সবাই
 CREATE TABLE notifications (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL, guest CHAR(64) NULL,
-  title VARCHAR(120) NOT NULL, body VARCHAR(400) NOT NULL, link VARCHAR(12) NOT NULL DEFAULT '', image VARCHAR(40) NOT NULL DEFAULT '', pop TINYINT(1) NOT NULL DEFAULT 0, pop_until DATETIME NULL, created_at DATETIME NOT NULL, KEY k_user (user_id, id), KEY k_guest_notifications (guest, user_id, id)
+  title VARCHAR(120) NOT NULL, body VARCHAR(400) NOT NULL, link VARCHAR(12) NOT NULL DEFAULT '', image VARCHAR(40) NOT NULL DEFAULT '', pop TINYINT(1) NOT NULL DEFAULT 0, pop_until DATETIME NULL, pushed TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, KEY k_user (user_id, id), KEY k_guest_notifications (guest, user_id, id), KEY k_pushed (pushed, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- পয়েন্টের খাতা: buy = কেনাকাটা, ref = কোড দিয়ে কেনা, coupon = কুপন নেওয়া (বিয়োগ), rech = রিচার্জ (order_id = রিচার্জের নম্বর), admin = দোকান থেকে
@@ -156,12 +156,16 @@ CREATE TABLE tutorials (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, yt VARCHAR(11) NOT NULL, title VARCHAR(120) NOT NULL, about VARCHAR(300) NOT NULL DEFAULT '', sort INT NOT NULL DEFAULT 0, active TINYINT(1) NOT NULL DEFAULT 1, created_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE push_tokens (
+  hash CHAR(64) NOT NULL PRIMARY KEY, token VARCHAR(512) NOT NULL, user_id INT UNSIGNED NULL, guest CHAR(64) NULL, seen_at DATETIME NOT NULL, KEY k_push_user (user_id), KEY k_push_guest (guest)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE audit (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, admin VARCHAR(120) NOT NULL, action VARCHAR(255) NOT NULL, created_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO settings (k,v) VALUES
-('schema','19'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
+('schema','20'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
 ('delivery_fee','0'),('coupon_days','90'),('coupon_title','কুপন কার্ড আছে?'),('coupon_text','কুপন নম্বর দিয়ে লাকি ড্রয়ের ১০ সংখ্যার কার্ড নম্বর নিন।'),
 ('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('on_points','1'),('ref_buy','1'),('on_recharge','1'),('on_tutorial','1'),('bkash_how','সেন্ড মানি'),('recharge_note','টাকা মিলে গেলে ৩০ মিনিটের মধ্যে রিচার্জ পাবেন।'),('exclude_winners','1');
 INSERT INTO draw_rules (matches,title,prize,chance) VALUES (10,'প্রথম পুরস্কার','',1),(9,'দ্বিতীয় পুরস্কার','',5),(8,'তৃতীয় পুরস্কার','',20);

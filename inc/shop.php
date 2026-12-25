@@ -141,7 +141,7 @@ function delete_user(int $id): void {
   tx(function () use ($id) {
     if (!row('SELECT id FROM users WHERE id=? FOR UPDATE', [$id])) return;
     q('DELETE FROM tokens WHERE user_id=?', [$id]); q('DELETE FROM notifications WHERE user_id=?', [$id]); q('DELETE FROM points WHERE user_id=?', [$id]);
-    foreach (['orders', 'recharges', 'coupons', 'sellers', 'draw_winners'] as $t) q("UPDATE $t SET user_id=NULL WHERE user_id=?", [$id]);
+    foreach (['orders', 'recharges', 'coupons', 'sellers', 'draw_winners', 'push_tokens'] as $t) q("UPDATE $t SET user_id=NULL WHERE user_id=?", [$id]);
     foreach (['orders', 'coupons'] as $t) q("UPDATE $t SET ref_user_id=NULL WHERE ref_user_id=?", [$id]);
     q('DELETE FROM users WHERE id=?', [$id]);
   });

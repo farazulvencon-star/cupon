@@ -5,6 +5,7 @@ require __DIR__ . '/../inc/core.php';
 require __DIR__ . '/../inc/shop.php';
 require __DIR__ . '/../inc/upgrade.php';
 require __DIR__ . '/../inc/google.php';
+require __DIR__ . '/../inc/push.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('Access-Control-Allow-Origin: *'); // কুকি ব্যবহার হয় না, তাই নিরাপদ; মোবাইল অ্যাপ থেকে ডাকতে লাগে
@@ -44,6 +45,7 @@ function boot(): array {
     'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => shown(ints($r, ['matches']), false), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
     'op_logos' => (object)array_filter(array_combine(array_keys(OPERATORS), array_map(fn($k) => $s['op_' . $k] ?? '', array_keys(OPERATORS)))),
     'offers' => recharge_on() ? array_map(fn($r) => ints($r, ['id','price','points']), rows('SELECT id,title,operator,details,price,points FROM recharge_offers WHERE active=1 ORDER BY sort,price,id')) : [],
+    'push' => push_conf(),
     'tutorials' => $s['on_tutorial'] === '1' ? rows('SELECT id,yt,title,about FROM tutorials WHERE active=1 ORDER BY sort,id LIMIT 100') : [],
     'lives' => $s['on_draw'] === '1' ? rows('SELECT day,yt,title FROM lives ORDER BY day DESC,id DESC LIMIT 60') : [],
     'draws' => $l = draws(),
@@ -52,7 +54,6 @@ function boot(): array {
 }
 // ড্রয়ের ফল সবাই দেখতে পারে; মোবাইল নম্বরের মাঝখান ঢাকা থাকে
 // মঞ্চে অ্যানিমেশন শেষ হওয়ার আগে অ্যাপে যেন ফল ফাঁস না হয়
-const DRAW_DELAY = 100;
 function draws(): array {
   $l = $all = []; $open = date('Y-m-d H:i:s', time() - DRAW_DELAY);
   if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no,run_at FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 120") as $d) $all[] = $d;
@@ -152,7 +153,11 @@ try {
       if ($u['pass'] !== '' && !password_verify((string)($in['pass'] ?? ''), $u['pass'])) throw new UserError('পাসওয়ার্ড ঠিক নেই। অ্যাকাউন্ট মোছা হয়নি।');
       delete_user((int)$u['id']); out(['ok' => 1]);
     case 'logout': q('DELETE FROM tokens WHERE hash=?', [hash('sha256', $_SERVER['HTTP_X_TOKEN'] ?? '')]); out(['ok' => 1]);
-    case 'pulse': // খোলা অ্যাপ কয়েক সেকেন্ড পরপর ডাকে, তাই খুব হালকা
+    case 'push': // অ্যাপের ফোন নিজের ঠিকানা দেয়; লগইন বদলালে আবার দেয়
+      $t = (string)($in['token'] ?? ''); if (!preg_match('/^[\w:.-]{20,500}$/D', $t)) throw new UserError('টোকেন ঠিক নেই।');
+      throttle('push:' . ip(), 120, 15); $u = logged(); $gst = $u ? null : guest(); if (!$u && !$gst) throw new UserError('ফোন চেনা যায়নি।');
+      q('INSERT INTO push_tokens (hash,token,user_id,guest,seen_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),guest=VALUES(guest),seen_at=VALUES(seen_at)', [hash('sha256', $t), $t, $u ? (int)$u['id'] : null, $gst, now()]); out(['ok' => 1]);
+    case 'pulse': register_shutdown_function(function () { try { push_later(); } catch (Throwable $e) { error_log((string)$e); } }); // খোলা অ্যাপ কয়েক সেকেন্ড পরপর ডাকে, তাই খুব হালকা
       $u = logged(); [$c, $i, $s] = $u ? ['user_id', (int)$u['id'], $u['created_at']] : ['guest', guest() ?? '', date('Y-m-d H:i:s', time() - 30 * 86400)];
       out(['b' => rev(), 'm' => (int)val('SELECT MAX(id) FROM notifications WHERE ' . notes_where($c), notes_args($i, $s)), 'v' => app_ver()]);
     case 'guest': out(guest_state());

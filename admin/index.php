@@ -4,6 +4,7 @@ require __DIR__ . '/../inc/core.php';
 require __DIR__ . '/../inc/shop.php';
 require __DIR__ . '/../inc/admin.php';
 require __DIR__ . '/../inc/upgrade.php';
+require __DIR__ . '/../inc/push.php';
 
 try {
   upgrade_db();
@@ -29,7 +30,7 @@ try {
   $do = $isPost ? post('do') : '';
   if ($isPost) {
     check_csrf();
-    if ($do !== 'logout') register_shutdown_function(function () { try { if (db()->inTransaction()) db()->rollBack(); bump(); } catch (Throwable $e) { error_log((string)$e); } }); // কাজ শেষ হওয়ার পর খোলা অ্যাপগুলোকে জানায়
+    if ($do !== 'logout') register_shutdown_function(function () { try { if (db()->inTransaction()) db()->rollBack(); bump(); push_later(); } catch (Throwable $e) { error_log((string)$e); } }); // কাজ শেষ হওয়ার পর খোলা অ্যাপগুলোকে জানায়
     if ($do === 'logout') { $_SESSION = []; session_destroy(); go(''); }
   }
   // পাতার নিজের ভ্যারিয়েবল যেন এখানকার কিছু বদলাতে না পারে, তাই আলাদা ফাংশনে চলে

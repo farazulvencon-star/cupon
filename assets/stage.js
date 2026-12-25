@@ -136,7 +136,7 @@ async function play(get) {
   catch (e) { power = .16; mixing(false); reset(); say(e.message || 'সমস্যা হয়েছে। আবার চেষ্টা করুন।'); }
   speed = 1; ui(false); wake();
 }
-$('#go').onclick = function () { play(function () { return post(C.demo ? 'demo' : 'run'); }); };
+$('#go').onclick = function () { play(function () { return post(C.demo ? 'demo' : 'run').then(function (r) { if (!C.demo) setTimeout(function () { fetch('../api/?a=pulse', { method: 'POST', body: '{}' }).catch(function () {}); }, 104000); return r; }); }); }; // অ্যাপে ফল আসার সময় হলে বিজয়ীর ফোনেও খবর যায়
 $('#again').onclick = function () { play(function () { return Promise.resolve(result); }); };
 $('#next').onclick = function () { var b = this; b.disabled = true; post('next').then(function (r) { // পাতা না বদলে, যাতে ফুলস্ক্রিন থেকে যায়
     b.disabled = false; history.replaceState(null, '', 'stage.php?id=' + r.id); document.title = r.title; result = null; C.pool = r.pool; reset(); ui(false); idle();

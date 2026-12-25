@@ -4,9 +4,11 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.view.Gravity;
@@ -28,6 +30,8 @@ import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -48,6 +52,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.firebase.messaging.FirebaseMessaging;
 import java.util.Collections;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -59,7 +64,9 @@ public class MainActivity extends ComponentActivity {
     private WebView web;
     private View offline, video;
     private WebChromeClient.CustomViewCallback videoDone;
-    private boolean ready, failed;
+    private boolean ready, failed, webReady;
+    private String tapped = "";
+    private final ActivityResultLauncher<String> ask = registerForActivityResult(new ActivityResultContracts.RequestPermission(), ok -> { });
 
     @Override
     protected void onCreate(Bundle state) {
@@ -78,6 +85,7 @@ public class MainActivity extends ComponentActivity {
             return WindowInsetsCompat.CONSUMED;
         });
         root.postDelayed(() -> ready = true, 4000); // নেট খুব ধীর হলেও ফাঁকা পর্দায় আটকে থাকে না
+        if (state == null) takeTap(getIntent());
         startWeb();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -90,7 +98,25 @@ public class MainActivity extends ComponentActivity {
         });
     }
 
+    @Override
+    protected void onNewIntent(@NonNull Intent i) {
+        super.onNewIntent(i);
+        takeTap(i);
+        if (webReady && !tapped.isEmpty()) {
+            web.evaluateJavascript("window.appOpen && appOpen(" + JSONObject.quote(tapped) + ")", null);
+            tapped = "";
+        }
+    }
+
+    /** ফোনের নোটিফিকেশনে চেপে ঢুকলে কোন খবর, সেটা মনে রাখে; কোথায় যাবে সাইট ঠিক করে */
+    private void takeTap(Intent i) {
+        String nid = i == null ? null : i.getStringExtra("nid"), link = i == null ? null : i.getStringExtra("link");
+        if (nid == null) return;
+        try { tapped = new JSONObject().put("nid", nid).put("link", link == null ? "" : link).toString(); } catch (JSONException e) { throw new IllegalStateException(e); }
+    }
+
     private void startWeb() {
+        webReady = false;
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -124,6 +150,8 @@ public class MainActivity extends ComponentActivity {
                 case "share":
                     startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.getString("text")), null));
                     answer(reply, id, "1", null); break;
+                case "ready": webReady = true; answer(reply, id, tapped, null); tapped = ""; break;
+                case "push": push(new JSONObject(m.getString("conf")), reply, id); break;
                 case "google": google(m.getString("client"), m.getString("nonce"), reply, id); break;
                 default: answer(reply, id, null, "অ্যাপটা আপডেট করুন।");
             }
@@ -136,6 +164,26 @@ public class MainActivity extends ComponentActivity {
             if (err != null) o.put("err", err); else o.put("ok", ok == null ? "" : ok);
             reply.postMessage(o.toString());
         } catch (JSONException e) { throw new IllegalStateException(e); }
+    }
+
+    /** ফোনের নোটিফিকেশনের ঠিকানা (টোকেন) এনে সাইটকে দেয়, আর প্রথমবার অনুমতি চায় */
+    private void push(JSONObject c, JavaScriptReplyProxy reply, int id) throws JSONException {
+        JSONObject a = c.getJSONObject("apps").optJSONObject(getPackageName());
+        if (a == null) { answer(reply, id, null, "এই অ্যাপটা Firebase-এ যোগ করা নেই।"); return; }
+        App.prefs(this).edit().putString("app", a.getString("app")).putString("key", a.getString("key")).putString("project", c.getString("project")).putString("sender", c.getString("sender")).apply();
+        try {
+            if (!App.firebase(this)) { answer(reply, id, null, "নোটিফিকেশন চালু করা যায়নি।"); return; }
+            FirebaseMessaging f = FirebaseMessaging.getInstance();
+            f.getToken().addOnCompleteListener(this, t -> {
+                if (!t.isSuccessful()) { android.util.Log.w("Lucky", "push token", t.getException()); answer(reply, id, null, "নোটিফিকেশন চালু করা যায়নি।"); return; }
+                f.subscribeToTopic("all");
+                answer(reply, id, t.getResult(), null);
+            });
+        } catch (RuntimeException e) { android.util.Log.w("Lucky", "push", e); answer(reply, id, null, "নোটিফিকেশন চালু করা যায়নি।"); return; }
+        if (Build.VERSION.SDK_INT >= 33 && !App.prefs(this).getBoolean("asked", false) && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            App.prefs(this).edit().putBoolean("asked", true).apply();
+            ask.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+        }
     }
 
     private void google(String client, String nonce, JavaScriptReplyProxy reply, int id) {
@@ -179,7 +227,7 @@ public class MainActivity extends ComponentActivity {
         }
 
         @Override
-        public void onPageStarted(WebView v, String url, Bitmap icon) { failed = false; }
+        public void onPageStarted(WebView v, String url, Bitmap icon) { failed = false; webReady = false; }
 
         @Override
         public void onPageCommitVisible(WebView v, String url) { ready = true; if (!failed) hideOffline(); }

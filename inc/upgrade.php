@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 19;
+const SCHEMA = 20;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -107,6 +107,12 @@ function upgrade_db(): void {
     foreach (["image VARCHAR(40) NOT NULL DEFAULT ''", 'pop TINYINT(1) NOT NULL DEFAULT 0', 'pop_until DATETIME NULL'] as $c)
       try { q('SELECT ' . strtok($c, ' ') . ' FROM notifications LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE notifications ADD COLUMN $c"); }
     q("INSERT INTO settings (k,v) VALUES ('schema','19') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 20) { // অ্যাপ বন্ধ থাকলেও নোটিফিকেশন
+    db()->exec("CREATE TABLE IF NOT EXISTS push_tokens ( hash CHAR(64) NOT NULL PRIMARY KEY, token VARCHAR(512) NOT NULL, user_id INT UNSIGNED NULL, guest CHAR(64) NULL, seen_at DATETIME NOT NULL, KEY k_push_user (user_id), KEY k_push_guest (guest) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    try { q('SELECT pushed FROM notifications LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec('ALTER TABLE notifications ADD COLUMN pushed TINYINT(1) NOT NULL DEFAULT 0'); }
+    try { db()->exec('CREATE INDEX k_pushed ON notifications (pushed, id)'); } catch (PDOException $e) {} // আগেই থাকলে সমস্যা নেই
+    q('UPDATE notifications SET pushed=1'); q("INSERT INTO settings (k,v) VALUES ('schema','20') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}

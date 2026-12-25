@@ -78,3 +78,4 @@ domains/yourdomain.com/
 - **Play Store-এর ফাইল (AAB):** নিজের upload keystore বানিয়ে GitHub Secrets-এ `KEYSTORE_BASE64`, `KEYSTORE_PASS`, `KEY_ALIAS`, `KEY_PASS` দিন, তারপর Actions থেকে "Android app" চালান। আসল keystore কখনো রিপোজিটরিতে রাখবেন না। `test.keystore` শুধু পরীক্ষার।
 - **অ্যাপে গুগল লগইন:** Web client যে প্রজেক্টে, সেখানেই আরেকটা **Android** client লাগে। Package `com.vencon.lucky`, আর Play Console-এর App signing পাতার SHA-1। প্যানেলে Web client-এর ID-ই থাকবে।
 - **Play Console-এ দেওয়ার লিংক:** প্রাইভেসি পলিসি `/privacy.php`, অ্যাকাউন্ট মোছা `/privacy.php#delete`।
+- **অ্যাপ বন্ধ থাকলেও নোটিফিকেশন:** প্যানেলের নোটিফিকেশন পাতায় Firebase-এর `google-services.json` আর service account চাবি দিন। চাবি থাকে `cupon-data/firebase-key.json`-এ, কখনো রিপোজিটরিতে না। অ্যাপে আলাদা করে কিছু বসাতে হয় না, সাইট থেকেই নেয়।

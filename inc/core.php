@@ -3,6 +3,7 @@ declare(strict_types=1);
 date_default_timezone_set('Asia/Dhaka');
 mb_internal_encoding('UTF-8');
 class UserError extends Exception {}
+const DRAW_DELAY = 100; // লটারির পর্দায় ফল দেখানোর আগে অ্যাপে যেন না আসে (সেকেন্ড)
 
 // config.php ও আপলোড করা ছবি থাকে public_html-এর পাশে "cupon-data" ফোল্ডারে।
 // কারণ Hostinger-এর Git আপডেট public_html থেকে রিপোজিটরির বাইরের সব ফাইল মুছে দেয়।

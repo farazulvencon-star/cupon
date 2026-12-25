@@ -135,7 +135,7 @@ function refresh() {
   resync(); var old = D.me.notes.reduce(function (m, n) { return Math.max(m, n.id); }, 0); var was = JSON.stringify(D.me);
   return Api.state().then(function () {
     S.fresh = 1; var nw = D.me.notes.filter(function (n) { return !n.seen && !n.pop && n.id > old; }); if (nw.length && old && cur().v !== 'notes' && !S.busy) toast('নতুন নোটিফিকেশন: ' + nw[0].title);
-    if (JSON.stringify(D.me) !== was) redraw();
+    if (JSON.stringify(D.me) !== was) redraw(); pushReg();
   }, function (e) { if (e.login) { redraw(); Api.state().catch(function () {}); } });
 }
 /* পপ আপ নোটিফিকেশন: ইউজার কেটে দিলে এই ফোনে আর আসে না। কিছু লেখা বা টাকা পাঠানোর মাঝখানে আসে না */
@@ -156,6 +156,30 @@ function popTry() {
   if (!n.image) return show(''); popWait = 1; var im = new Image(), u = SERVER + 'media.php?f=' + esc(n.image); im.onload = function () { show(u); }; im.onerror = function () { show(''); }; im.src = u;
 }
 setInterval(popTry, 900);
+// ব্যানার, পপ আপ বা নোটিফিকেশনের গন্তব্য; অচেনা হলে false
+function goLink(l) {
+  var m = String(l || '').split(':');
+  if (m[0] === 'cat' && /^\d+$/.test(m[1])) { S.cat = +m[1]; S.q = ''; S.stack = [{ v: 'home' }]; render(); $('.chips').scrollIntoView(); }
+  else if (m[0] === 'pro' && /^\d+$/.test(m[1])) go('product', m[1]);
+  else if (m[0] === 'fb') { if (set('facebook_url')) ACT.fb(); }
+  else if (l === 'coupon' || l === 'orders') tab(l);
+  else if (/^(draws|winners|sellers|tutorials|recharge|rhist|points|mycards|notes)$/.test(l)) go(l); else return false;
+  return true;
+}
+/* ফোনের নোটিফিকেশন (শুধু Android অ্যাপে): ফোনের ঠিকানা সার্ভারে জানায়, লগইন বদলালে আবার জানায় */
+var pTok = '', pSent = '', pAsk = 0;
+function pushReg() {
+  if (!SHELL || !D.boot || !D.boot.push || pAsk) return; pAsk = 1; var who = D.token || 'g';
+  (pTok ? Promise.resolve(pTok) : shell('push', { conf: JSON.stringify(D.boot.push) })).then(function (t) { pTok = t; return pSent === who + t ? 0 : Api.call('push', { token: t }).then(function () { pSent = who + t; }); }).then(function () { pAsk = 0; }, function () { pAsk = 0; });
+}
+// ফোনের নোটিফিকেশনে চাপলে অ্যাপ এটা ডাকে। পপ আপ হলে সেটাই ভেসে ওঠে, নইলে ঠিক পাতাটা খোলে
+window.appOpen = function (j) {
+  var n; try { n = JSON.parse(j); } catch (e) { return; } if (!n || !n.nid || !D.boot) return; closeMenu(); popClose();
+  Api.state().catch(function () {}).then(function () {
+    S.fresh = 1; var x = D.me.notes.filter(function (y) { return String(y.id) === String(n.nid); })[0];
+    if (x && x.pop && Store.get('popseen', []).indexOf(x.id) < 0) tab('home'); else if (!goLink(n.link)) go('notes');
+  });
+};
 // অ্যাপের কোড বদলালে সুবিধামতো সময়ে নিজে নতুন করে খোলে, আগের পাতাতেই থাকে
 function hop() {
   if (SERVER || !calm() || FORMS[cur().v] || (NEED[cur().v] && !D.token)) return;
@@ -321,7 +345,7 @@ function gDone(r) {
   Api.call('google', { cred: r.credential }).then(function (x) { return join ? Api.state() : Api.took(x.token); }).then(function () { S.busy = false; if (join) { render(); toast('গুগল যুক্ত হয়েছে'); } else authed(); },
     function (e) { S.busy = false; busyBtn(false); if (e.login) render(); gErr(e.msg); });
 }
-function authed() { if (document.activeElement.blur) document.activeElement.blur(); if (cur().v === 'profile' && S.stack.length > 1) S.stack.pop(); if (cur().v === 'plogin') { S.stack.pop(); if (cur().v !== 'product' && cur().v !== 'points') S.stack.push({ v: 'points' }); } render(); }
+function authed() { pushReg(); if (document.activeElement.blur) document.activeElement.blur(); if (cur().v === 'profile' && S.stack.length > 1) S.stack.pop(); if (cur().v === 'plogin') { S.stack.pop(); if (cur().v !== 'product' && cur().v !== 'points') S.stack.push({ v: 'points' }); } render(); }
 
 // ফর্মে আগে থেকে বসানোর তথ্য: অ্যাকাউন্টে নম্বর না থাকলে এই ফোনে শেষবার যা দিয়েছিল
 function who(k) { var u = D.me.user || {}, s = (k && Store.get(k, null)) || Store.get('holder', {}); return { name: u.name || s.name || '', phone: u.phone || s.phone || (Store.get('ship', null) || {}).phone || '', addr: u.addr || s.addr || '' }; }
@@ -571,12 +595,12 @@ var ACT = {
   popx: function () {}, // popClose আগেই কেটে দেয়
   privacy: function () { openUrl(new URL('privacy.php', SERVER || location.href).href); },
   call: function () { location.href = 'tel:' + digits(set('phone')); },
-  logout: function () { Api.call('logout').catch(function () {}); Api.forget(); tab('home'); toast('লগআউট হয়েছে'); },
+  logout: function () { Api.call('logout').catch(function () {}); Api.forget(); pushReg(); tab('home'); toast('লগআউট হয়েছে'); },
   retry: function () { start(); },
   profile: function () { send(function () { return Api.act('profile', { name: v('name'), addr: v('addr'), phone: $('#phone') ? v('phone') : '' }); }, function () { back(); toast('প্রোফাইল সেভ হয়েছে'); }); },
   delme: function () {
     if (!$('#sure').checked) { $('#err').textContent = 'আগে ওপরের ঘরে টিক দিন।'; return; }
-    send(function () { return Api.call('delme', { pass: $('#pass') ? $('#pass').value : '' }); }, function () { Api.forget(); Store.set('ship', null); tab('home'); toast('আপনার অ্যাকাউন্ট মুছে গেছে'); });
+    send(function () { return Api.call('delme', { pass: $('#pass') ? $('#pass').value : '' }); }, function () { Api.forget(); pushReg(); Store.set('ship', null); tab('home'); toast('আপনার অ্যাকাউন্ট মুছে গেছে'); });
   },
   glogin: function () {
     if (S.busy) return; gErr(''); busyBtn(true);
@@ -603,7 +627,7 @@ document.addEventListener('click', function (e) {
   else if (d.ban) { B.hold = Date.now() + 5000; banGo(+d.ban, true); }
   else if (d.go) go(d.go, d.a);
   else if (d.tab) tab(d.tab);
-  else if (d.link) { var m = d.link.split(':'); if (m[0] === 'cat') { S.cat = +m[1]; S.q = ''; S.stack = [{ v: 'home' }]; render(); $('.chips').scrollIntoView(); } else if (m[0] === 'pro') go('product', m[1]); else if (m[0] === 'fb') (set('facebook_url') && ACT.fb()); else if (m[0] === 'coupon') tab('coupon'); else if (V[m[0]]) go(m[0]); }
+  else if (d.link) goLink(d.link);
   else if (d.cat) { keep(); S.cat = +d.cat; var x = $('.chips').scrollLeft; render(); $('.chips').scrollLeft = x; }
   else if (d.add) { var ok = change(d.add, 1); keep(); render(); toast(ok ? 'কার্টে যোগ হয়েছে' : 'স্টকে আর নেই'); }
   else if (d.inc || d.dec) { var k = change(d.inc || d.dec, d.inc ? 1 : -1); keep(); render(); if (!k) toast('স্টকে আর নেই'); }
@@ -669,7 +693,7 @@ setInterval(function () { if (!document.hidden && D.boot && !S.busy) refresh(); 
 function start() {
   var first = !D.boot || S.deep; S.deep = 0;
   if (D.boot) { theme(); render(); } else $('#app').innerHTML = '<div class="wait"><img class="wm" src="assets/brand/logo.png" alt="">লোড হচ্ছে…</div>';
-  Api.boot().then(function () { theme(); if (first) render(); else redraw(); refresh(); },
+  Api.boot().then(function () { theme(); if (first) render(); else redraw(); refresh(); if (SHELL) shell('ready', {}).then(function (j) { if (j) appOpen(j); }, function () {}); },
     function (e) { if (!D.boot) $('#app').innerHTML = '<main>' + empty('অ্যাপ লোড হয়নি', esc(e.msg), '<button class="btn" data-act="retry">আবার চেষ্টা করুন</button>') + '</main>'; else toast(e.msg); });
 }
 start();
