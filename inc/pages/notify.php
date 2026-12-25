@@ -1,13 +1,26 @@
 <?php
+$LINKS = link_options(); $DAYS = ['1' => '১ দিন', '3' => '৩ দিন', '7' => '৭ দিন', '15' => '১৫ দিন', '30' => '৩০ দিন'];
 if ($do === 'send') {
-  $t = text(post('title'), 120, 'শিরোনাম লিখুন।'); $b = text(post('body'), 400, 'মেসেজ লিখুন।'); $u = $g = null;
+  $t = text(post('title'), 120, 'শিরোনাম লিখুন।'); $has = ($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+  $b = text(post('body'), 400, $has ? '' : 'মেসেজ লিখুন, বা একটা ছবি দিন।'); $u = $g = null;
   if (trim(post('phone')) !== '') { $ph = phone(post('phone')); $u = val('SELECT id FROM users WHERE phone=?', [$ph]);
     // অ্যাকাউন্ট না থাকলে ওই নম্বরে সবশেষ যে ফোন থেকে অর্ডার বা কুপন হয়েছে
     if (!$u) $g = val('SELECT guest FROM orders WHERE phone=? AND guest IS NOT NULL ORDER BY id DESC LIMIT 1', [$ph]) ?: val('SELECT guest FROM coupons WHERE holder_phone=? AND guest IS NOT NULL ORDER BY activated_at DESC LIMIT 1', [$ph]);
     if (!$u && !$g) throw new UserError('এই নম্বরে অ্যাকাউন্ট নেই, আর অ্যাপ থেকে কোনো অর্ডার বা কুপনও হয়নি।'); }
-  notify($u ? (int)$u : null, $t, $b, '', $g ?: null); logit('নোটিফিকেশন: ' . $t); flash($u || $g ? 'কাস্টমারকে পাঠানো হয়েছে।' : 'সবাইকে পাঠানো হয়েছে।'); go('?p=notify');
+  $pop = post('pop') === '1'; $days = isset($DAYS[post('days')]) ? (int)post('days') : 7; $link = isset($LINKS[post('link')]) && strlen(post('link')) <= 12 ? post('link') : '';
+  $img = upload('image', 1000);
+  q('INSERT INTO notifications (user_id,guest,title,body,link,image,pop,pop_until,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [$u ? (int)$u : null, $u ? null : ($g ?: null), $t, $b, $link, $img, $pop ? 1 : 0, $pop ? date('Y-m-d H:i:s', time() + $days * 86400) : null, now()]);
+  logit(($pop ? 'পপ আপ নোটিফিকেশন: ' : 'নোটিফিকেশন: ') . $t); flash($u || $g ? 'কাস্টমারকে পাঠানো হয়েছে।' : 'সবাইকে পাঠানো হয়েছে।'); go('?p=notify');
 }
-if ($do === 'del') { q('DELETE FROM notifications WHERE id=? AND user_id IS NULL AND guest IS NULL', [(int)post('id')]); flash('নোটিফিকেশন মুছে গেছে।'); go('?p=notify'); }
-echo form('send', [], 'class="card" data-confirm="নোটিফিকেশনটি পাঠাবেন?"'), input('title', 'শিরোনাম', $old['title'] ?? '', 'required'), area('body', 'মেসেজ', $old['body'] ?? ''), input('phone', 'শুধু একজনকে', $old['phone'] ?? '', 'type="tel"', 'ফাঁকা রাখলে সবাই পাবে, অ্যাকাউন্ট না থাকলেও। একজনকে পাঠাতে তার মোবাইল নম্বর দিন।'), '<button>পাঠান</button></form><h2>সবাইকে পাঠানো</h2>';
+$N = in_array($do, ['pop', 'del'], true) ? row('SELECT * FROM notifications WHERE id=? AND user_id IS NULL AND guest IS NULL', [(int)post('id')]) : null;
+if ($do === 'pop') { if ($N) { $on = $N['pop'] && $N['pop_until'] > now(); q('UPDATE notifications SET pop=?,pop_until=? WHERE id=?', [$on ? 0 : 1, $on ? null : date('Y-m-d H:i:s', time() + 7 * 86400), $N['id']]); logit('পপ আপ ' . ($on ? 'বন্ধ: ' : 'চালু: ') . $N['title']); flash($on ? 'পপ আপ বন্ধ হয়েছে। নোটিফিকেশনের তালিকায় থেকে যাবে।' : 'পপ আপ ৭ দিনের জন্য চালু হয়েছে। যারা কেটে দিয়েছে তারা আর দেখবে না।'); } go('?p=notify'); }
+if ($do === 'del') { if ($N) { q('DELETE FROM notifications WHERE id=?', [$N['id']]); if ($N['image'] !== '') drop_image($N['image']); } flash('নোটিফিকেশন মুছে গেছে।'); go('?p=notify'); }
+$o = $old;
+echo form('send', [], 'class="card" enctype="multipart/form-data" id="nform" data-confirm="নোটিফিকেশনটি পাঠাবেন?"'), input('title', 'শিরোনাম', $o['title'] ?? '', 'required'), area('body', 'মেসেজ', $o['body'] ?? '', 'ছবি দিলে মেসেজ না লিখলেও চলবে।'),
+  '<label class="f"><span>ছবি</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp"><small>না দিলেও চলবে। চারকোনা (১০৮০ × ১০৮০) বা একটু লম্বা (১০৮০ × ১৩৫০) ছবি সবচেয়ে ভালো দেখায়।</small></label>',
+  check('pop', 'পপ আপ আকারে দেখাও। অ্যাপ খুললে মাঝখানে ভেসে উঠবে, ইউজার কেটে দেবে', !empty($o['pop'])), '<div class="two">', select('days', 'পপ আপ কত দিন চলবে', $DAYS, (string)($o['days'] ?? '7')), select('link', 'বাটনে চাপলে কোথায় যাবে', $LINKS, $o['link'] ?? ''), '</div>',
+  input('phone', 'শুধু একজনকে', $o['phone'] ?? '', 'type="tel"', 'ফাঁকা রাখলে সবাই পাবে, অ্যাকাউন্ট না থাকলেও। একজনকে পাঠাতে তার মোবাইল নম্বর দিন।'), '<button>পাঠান</button></form><h2>সবাইকে পাঠানো</h2>';
 $l = rows('SELECT * FROM notifications WHERE user_id IS NULL AND guest IS NULL ORDER BY id DESC LIMIT 40'); echo $l ? '' : none('এখনো কিছু পাঠানো হয়নি।');
-foreach ($l as $x) echo '<div class="card"><h3>', h($x['title']), '</h3><p>', h($x['body']), '<small>', when($x['created_at']), '</small></p>', btn('del', ['id' => $x['id']], 'মুছুন', 'danger', 'অ্যাপ থেকে নোটিফিকেশনটি মুছবেন?'), '</div>';
+foreach ($l as $x) { $on = $x['pop'] && $x['pop_until'] > now();
+  echo '<div class="card"><h3>', h($x['title']), ' ', $on ? tag('পপ আপ চলছে', 'delivered') : '', '</h3>', $x['image'] !== '' ? '<img src="../media.php?f=' . h($x['image']) . '" alt="" style="max-width:160px;max-height:180px;border-radius:10px;display:block;margin:8px 0">' : '', '<p>', h($x['body']), '<small>', when($x['created_at']), $on ? ', পপ আপ চলবে ' . when($x['pop_until']) . ' পর্যন্ত' : '', '</small></p><div class="acts">',
+    btn('pop', ['id' => $x['id']], $on ? 'পপ আপ বন্ধ করুন' : 'পপ আপ করে দেখান'), btn('del', ['id' => $x['id']], 'মুছুন', 'danger', 'অ্যাপ থেকে নোটিফিকেশনটি মুছবেন?'), '</div></div>'; }

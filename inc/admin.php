@@ -93,6 +93,11 @@ function xlsx_out(string $file, string $title, array $heads, iterable $rows): ne
   header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); header('Content-Disposition: attachment; filename="' . $file . '-' . date('Y-m-d') . '.xlsx"'); header('Content-Length: ' . strlen($x)); echo $x; exit;
 }
 function user_tag(array $u): string { return $u['phone'] ?? ($u['email'] ?: $u['name']); }
+// ব্যানার বা পপ আপে চাপলে অ্যাপের কোথায় যাবে
+function link_options(): array {
+  $l = ['' => 'কোথাও না', 'coupon' => 'কুপন পাতা', 'draws' => 'লাকি ড্র', 'sellers' => 'সেলার রেজিস্ট্রেশন', 'recharge' => 'মোবাইল রিচার্জ', 'tutorials' => 'টিউটোরিয়াল', 'fb' => 'ফেসবুক পেজ']; foreach (rows('SELECT id,name FROM categories ORDER BY sort,id') as $x) $l['cat:' . $x['id']] = 'ক্যাটাগরি: ' . $x['name']; foreach (rows('SELECT id,name FROM products ORDER BY sort,id LIMIT 300') as $x) $l['pro:' . $x['id']] = 'প্রোডাক্ট: ' . $x['name'];
+  return $l;
+}
 function phone_link(string $p): string { return $p === '' ? '' : '<a class="ph" href="tel:' . h($p) . '">' . h($p) . '</a>'; }
 // তারিখের সীমা: [শর্ত, মান]
 function between(string $col, string $from, string $to): array {

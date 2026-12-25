@@ -1,5 +1,5 @@
 <?php
-$LINKS = ['' => 'কোথাও না', 'coupon' => 'কুপন পাতা', 'draws' => 'লাকি ড্র', 'sellers' => 'সেলার রেজিস্ট্রেশন', 'tutorials' => 'টিউটোরিয়াল', 'fb' => 'ফেসবুক পেজ']; foreach (rows('SELECT id,name FROM categories ORDER BY sort,id') as $x) $LINKS['cat:' . $x['id']] = 'ক্যাটাগরি: ' . $x['name']; foreach (rows('SELECT id,name FROM products ORDER BY sort,id LIMIT 300') as $x) $LINKS['pro:' . $x['id']] = 'প্রোডাক্ট: ' . $x['name'];
+$LINKS = link_options();
 $ARTS = ['gift' => 'উপহার ও কুপন', 'combo' => 'কম্বো প্যাক', 'kitchen' => 'মসলা ও তেল', 'clean' => 'ঘর পরিষ্কার', 'soap' => 'সাবান', 'cash' => 'টাকা ও পার্সেল', '' => 'আঁকা ছবি ছাড়া'];
 if ($do === 'save') {
   $id = (int)post('id'); $b = $id ? row('SELECT * FROM banners WHERE id=?', [$id]) : null; if ($id && !$b) throw new UserError('ব্যানার পাওয়া যায়নি।');

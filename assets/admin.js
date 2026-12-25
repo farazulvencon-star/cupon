@@ -56,3 +56,5 @@ if (document.querySelector('[data-auto]')) setInterval(function () {
   if (document.hidden || document.querySelector('.rc details[open]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.querySelector('button:disabled')) return;
   location.reload();
 }, 60000);
+// নোটিফিকেশনে ছবি বাছলে পপ আপের ঘরে নিজে টিক পড়ে; না চাইলে তুলে দেওয়া যায়
+(function () { var f = document.getElementById('nform'); if (f) f.querySelector('[name=image]').addEventListener('change', function () { if (this.files.length) f.querySelector('[name=pop]').checked = true; }); })();

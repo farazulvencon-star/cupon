@@ -110,12 +110,12 @@ function keep() { var m = $('main'); if (m) cur().y = m.scrollTop; }
 function clear() { var t = $('.toast'); if (t) t.remove(); }
 function go(v, a) { clear(); keep(); if (v === 'product') { S.pq = 1; S.pic = 0; } if (v === 'draws' || v === 'winners') { S.pzAt = 0; S.dt = {}; } S.stack.push({ v: v, a: a }); render(); refresh(); if (v === 'draws' || v === 'winners') live2(); }
 function tab(v) { clear(); S.stack = v === 'home' ? [{ v: 'home' }] : [{ v: 'home' }, { v: v }]; render(); refresh(); }
-function back() { clear(); if (closeMenu()) return true; if (S.stack.length > 1) { S.stack.pop(); render(); } else return false; return true; }
+function back() { clear(); if (popClose() || closeMenu()) return true; if (S.stack.length > 1) { S.stack.pop(); render(); } else return false; return true; }
 window.appBack = back; // অ্যান্ড্রয়েডের ব্যাক বাটন এটা ডাকে; false পেলে অ্যাপ বন্ধ হয়
 var tt; function toast(m) { clear(); var e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = m; document.body.appendChild(e); clearTimeout(tt); tt = setTimeout(function () { e.remove(); }, 2600); }
 /* নিজে নিজে আপডেট: প্যানেলে কিছু বদলালে খোলা পাতাতেই চলে আসে, রিফ্রেশ লাগে না */
 // কেউ লিখতে থাকলে, মেনু খোলা থাকলে বা ভিডিও চললে পাতা নড়ে না; সেটা শেষ হলে পরের বারে বদলায়
-function calm() { return !$('.pop') && !S.busy && !$('.yt iframe') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName); }
+function calm() { return !$('.pop,.adp') && !S.busy && !$('.yt iframe') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName); }
 function redraw() {
   if (cur().v === 'rbuy') return; // টাকা পাঠানোর মাঝখানে দাম বা নম্বর বদলে যাওয়া ঠিক না
   if (!calm()) { S.stale = 1; return; }
@@ -134,14 +134,31 @@ function live2() { var was = JSON.stringify(D.boot); return Api.boot().then(func
 function refresh() {
   resync(); var old = D.me.notes.reduce(function (m, n) { return Math.max(m, n.id); }, 0); var was = JSON.stringify(D.me);
   return Api.state().then(function () {
-    var nw = D.me.notes.filter(function (n) { return !n.seen && n.id > old; }); if (nw.length && old && cur().v !== 'notes' && !S.busy) toast('নতুন নোটিফিকেশন: ' + nw[0].title);
+    S.fresh = 1; var nw = D.me.notes.filter(function (n) { return !n.seen && !n.pop && n.id > old; }); if (nw.length && old && cur().v !== 'notes' && !S.busy) toast('নতুন নোটিফিকেশন: ' + nw[0].title);
     if (JSON.stringify(D.me) !== was) redraw();
   }, function (e) { if (e.login) { redraw(); Api.state().catch(function () {}); } });
 }
+/* পপ আপ নোটিফিকেশন: ইউজার কেটে দিলে এই ফোনে আর আসে না। কিছু লেখা বা টাকা পাঠানোর মাঝখানে আসে না */
+var FORMS = { checkout: 1, rbuy: 1, add: 1, find: 1, profile: 1, delme: 1, sellerform: 1, plogin: 1, unique: 1, done: 1 }, popWait = 0;
+function popClose() {
+  var e = $('.adp'); if (!e) return false; Store.set('popseen', Store.get('popseen', []).concat(+e.dataset.n).slice(-100)); e.remove(); return true;
+}
+function popTry() {
+  if (popWait || !S.fresh || document.hidden || $('#splash') || !calm() || FORMS[cur().v] || (NEED[cur().v] && !D.token)) return;
+  var seen = Store.get('popseen', []), n = D.me.notes.filter(function (x) { return x.pop && seen.indexOf(x.id) < 0; })[0]; if (!n) return;
+  var show = function (img) {
+    popWait = 0; if ($('#splash') || !calm() || FORMS[cur().v] || !D.me.notes.some(function (x) { return x.id === n.id && x.pop; })) return;
+    var go = n.link && BANNER_GO[n.link.split(':')[0]] && (n.link !== 'fb' || set('facebook_url')) ? (n.link === 'coupon' ? 'কুপন দেখুন' : BANNER_GO[n.link.split(':')[0]]) : '', e = document.createElement('div');
+    e.className = 'adp'; e.dataset.n = n.id; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true'); e.setAttribute('aria-label', n.title);
+    e.innerHTML = '<div class="adc"><button class="adx" data-act="popx" aria-label="কেটে দিন"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + (img ? '<img src="' + img + '" alt="">' : '') + '<div class="adt"><b>' + esc(n.title) + '</b>' + (n.body ? '<p>' + esc(n.body) + '</p>' : '') + (go ? '<button class="btn" data-link="' + esc(n.link) + '">' + go + '</button>' : '') + '</div></div>';
+    document.body.appendChild(e); $('.adx').focus({ preventScroll: true });
+  };
+  if (!n.image) return show(''); popWait = 1; var im = new Image(), u = SERVER + 'media.php?f=' + esc(n.image); im.onload = function () { show(u); }; im.onerror = function () { show(''); }; im.src = u;
+}
+setInterval(popTry, 900);
 // অ্যাপের কোড বদলালে সুবিধামতো সময়ে নিজে নতুন করে খোলে, আগের পাতাতেই থাকে
 function hop() {
-  var form = { checkout: 1, rbuy: 1, add: 1, find: 1, profile: 1, delme: 1, sellerform: 1, plogin: 1, unique: 1, done: 1 };
-  if (SERVER || !calm() || form[cur().v] || (NEED[cur().v] && !D.token)) return;
+  if (SERVER || !calm() || FORMS[cur().v] || (NEED[cur().v] && !D.token)) return;
   try { if (Date.now() - (+sessionStorage.getItem('hop') || 0) < 120000) return; sessionStorage.setItem('hop', Date.now()); keep(); sessionStorage.setItem('stack', JSON.stringify(S.stack)); } catch (e) { return; }
   location.reload();
 }
@@ -194,7 +211,7 @@ document.addEventListener('scroll', function (ev) {
 window.addEventListener('resize', function () { banGo(B.at); });
 setInterval(function () { // হাত দিলে, মাউস রাখলে, মেনু খোলা থাকলে বা অন্য অ্যাপে গেলে থেমে থাকে
   if ($('#splash')) B.hold = Date.now() + 2400; // শুরুর এনিমেশন সরার পর প্রথম ব্যানার থেকে শুরু
-  var e = $('.banners'); if (!e || D.boot.banners.length < 2 || document.hidden || B.down || Date.now() < B.hold || $('.pop') || $('.slider:hover') && matchMedia('(hover:hover)').matches || $('.slider :focus-visible')) return;
+  var e = $('.banners'); if (!e || D.boot.banners.length < 2 || document.hidden || B.down || Date.now() < B.hold || $('.pop,.adp') || $('.slider:hover') && matchMedia('(hover:hover)').matches || $('.slider :focus-visible')) return;
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   banGo(Math.round(e.scrollLeft / banStep(e)) + 1, true);
 }, 2500);
@@ -457,7 +474,10 @@ var V = {
   },
   notes: function () {
     var l = D.me.notes;
-    return head('নোটিফিকেশন', 1, '') + '<main>' + (l.length ? l.map(function (n) { var k = V[n.link] ? n.link : ''; return '<' + (k ? 'button data-' + (k === 'orders' || k === 'coupon' ? 'tab' : 'go') + '="' + k + '"' : 'div') + ' class="box note' + (n.seen ? '' : ' new') + '"><b>' + esc(n.title) + '</b><br>' + esc(n.body) + '<br><span class="mute">' + day(n.created_at) + '</span></' + (k ? 'button' : 'div') + '>'; }).join('') : empty('কোনো নোটিফিকেশন নেই', 'অর্ডার, কুপন ও ড্রয়ের খবর এখানে আসবে।')) + '</main>';
+    return head('নোটিফিকেশন', 1, '') + '<main>' + (l.length ? l.map(function (n) {
+      var k = V[n.link] ? n.link : '', at = k === 'orders' || k === 'coupon' ? 'data-tab="' + k + '"' : k ? 'data-go="' + k + '"' : /^(cat|pro):\d+$/.test(n.link) || (n.link === 'fb' && set('facebook_url')) ? 'data-link="' + esc(n.link) + '"' : '', t = at ? 'button' : 'div';
+      return '<' + t + ' ' + at + ' class="box note' + (n.seen ? '' : ' new') + '">' + (n.image ? '<img class="nim" src="' + SERVER + 'media.php?f=' + esc(n.image) + '" alt="" loading="lazy">' : '') + '<b>' + esc(n.title) + '</b><br>' + (n.body ? esc(n.body) + '<br>' : '') + '<span class="mute">' + day(n.created_at) + '</span></' + t + '>';
+    }).join('') : empty('কোনো নোটিফিকেশন নেই', 'অর্ডার, কুপন ও ড্রয়ের খবর এখানে আসবে।')) + '</main>';
   },
   // রিচার্জ: অফার বাছা, বিকাশে টাকা পাঠানো, TrxID দেওয়া
   recharge: function () {
@@ -548,6 +568,7 @@ var ACT = {
   fb: function () { openUrl(set('facebook_url')); },
   wa: function () { openUrl('https://wa.me/88' + digits(set('whatsapp')).replace(/^88/, '')); },
   back: function () { back(); },
+  popx: function () {}, // popClose আগেই কেটে দেয়
   privacy: function () { openUrl(new URL('privacy.php', SERVER || location.href).href); },
   call: function () { location.href = 'tel:' + digits(set('phone')); },
   logout: function () { Api.call('logout').catch(function () {}); Api.forget(); tab('home'); toast('লগআউট হয়েছে'); },
@@ -571,6 +592,7 @@ var ACT = {
 };
 document.addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!(b && b.dataset.act === 'menu')) closeMenu();
+  if (b && b.closest('.adp')) popClose();
   if (!b || b.disabled) return; var d = b.dataset;
   if ('back' in d) back();
   else if (d.pic) { var gl = $('.gal'); gl.scrollTo({ left: d.pic * gl.clientWidth, behavior: 'smooth' }); }

@@ -86,8 +86,8 @@ function my_orders(string $col, $id): array {
 function notes_where(string $col): string { return "($col=? OR (user_id IS NULL AND guest IS NULL AND created_at>=?)) AND (link<>'draws' OR created_at<=?)"; }
 function notes_args($id, string $since): array { return [$id, $since, date('Y-m-d H:i:s', time() - DRAW_DELAY)]; }
 function my_notes(string $col, $id, string $since): array {
-  $fix = function ($n) { if ($n['link'] === 'draws') $n['body'] = preg_replace([nukta('/: ' . RANK . ', /iu'), nukta('/: ' . RANK . '(?=।)/iu')], [': ', ''], nukta($n['body'])); return ints($n, ['id']); }; // আগে পাঠানো খবরেও ক্রম দেখায় না
-  return array_map($fix, rows("SELECT id,title,body,link,created_at FROM notifications WHERE " . notes_where($col) . ' ORDER BY id DESC LIMIT 50', notes_args($id, $since)));
+  $fix = function ($n) { if ($n['link'] === 'draws') $n['body'] = preg_replace([nukta('/: ' . RANK . ', /iu'), nukta('/: ' . RANK . '(?=।)/iu')], [': ', ''], nukta($n['body'])); $n['pop'] = (int)$n['pop'] === 1 && ($n['pop_until'] === null || $n['pop_until'] > now()); unset($n['pop_until']); return ints($n, ['id']); }; // আগে পাঠানো খবরেও ক্রম দেখায় না
+  return array_map($fix, rows("SELECT id,title,body,link,image,pop,pop_until,created_at FROM notifications WHERE " . notes_where($col) . ' ORDER BY id DESC LIMIT 50', notes_args($id, $since)));
 }
 function my_recharges(string $col, $id): array {
   return array_map(fn($r) => ['id' => (int)$r['id'], 'state' => $r['status'], 'status' => RECHARGE_STATUS[$r['status']] ?? $r['status'], 'op' => $r['operator'], 'operator' => OPERATORS[$r['operator']] ?? ''] + ints($r, ['price','points']), rows("SELECT id,title,operator,phone,price,points,trx,status,why,created_at FROM recharges WHERE $col=? ORDER BY id DESC LIMIT 30", [$id]));
