@@ -457,7 +457,7 @@ function make_number(array $cards, int $target, int $low): string {
 // প্রতিটি সংখ্যার পর কতজন ও কয়টি কার্ড টিকে আছে, আর তাদের কয়েকজন: [জন, কার্ড, [কুপন আইডি]]; ০ নম্বর ঘরে শুরুর হিসাব
 function draw_steps(array $pool, string $num): array {
   $p = $n = $ids = array_fill(0, 11, []);
-  foreach ($pool as $c) for ($k = 0, $m = match_run($c['card_no'], $num); $k <= $m; $k++) { $p[$k][$c['phone']] = 1; $n[$k][] = 1; if ($k && count($ids[$k]) < 40) $ids[$k][] = $c['id']; }
+  foreach ($pool as $c) for ($k = 0, $m = match_run($c['card_no'], $num); $k <= $m; $k++) { $p[$k][$c['phone']] = 1; $n[$k][] = 1; if ($k && count($ids[$k]) < 4000) $ids[$k][] = $c['id']; }
   return array_map(fn($k) => [count($p[$k]), count($n[$k]), $ids[$k]], range(0, 10));
 }
 // মঞ্চে দেখানো শেষ: ফল আর বিজয়ীর খবর এখন অ্যাপে যাবে

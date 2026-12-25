@@ -27,7 +27,7 @@ function stage_demo(): array {
   $all = array_map(fn($x) => ['card' => $x['card'], 'name' => $x['name'], 'phone' => $x['phone']], $w);
   for ($i = count($all); $i < 250; $i++) { for ($m = 0; $m < 6 && random_int(0, 99) < 45; $m++); $all[] = ['card' => number_like($num, $m), 'name' => 'নমুনা নাম ' . bn($i + 1), 'phone' => '017*****' . random_int(100, 999)]; }
   shuffle($all);
-  $st = []; for ($k = 0; $k <= 10; $k++) { $l = array_values(array_filter($all, fn($x) => match_run($x['card'], $num) >= $k)); $st[] = ['p' => count($l), 'c' => count($l), 'l' => $k ? array_slice($l, 0, 40) : []]; }
+  $st = []; for ($k = 0; $k <= 10; $k++) { $l = array_values(array_filter($all, fn($x) => match_run($x['card'], $num) >= $k)); $st[] = ['p' => count($l), 'c' => count($l), 'l' => $k ? $l : []]; }
   return ['steps' => $st, 'number' => $num, 'eligible' => 250, 'best' => 10, 'winners' => $w];
 }
 
@@ -57,11 +57,11 @@ try {
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title><?= h($demo ? 'মহড়া' : $d['title']) ?></title>
-<link rel="stylesheet" href="../assets/stage.css">
-<script src="../assets/stage.js" defer></script>
+<link rel="stylesheet" href="../assets/stage.css?v=<?= filemtime(__DIR__ . '/../assets/stage.css') ?>">
+<script src="../assets/stage.js?v=<?= filemtime(__DIR__ . '/../assets/stage.js') ?>" defer></script>
 </head>
 <body data-stage="<?= h(json_encode($data, JSON_UNESCAPED_UNICODE)) ?>">
-<div class="rays" aria-hidden="true"></div>
+<div class="fog" aria-hidden="true"></div><div class="beam" aria-hidden="true"></div><div class="beam" aria-hidden="true"></div><div id="shade"></div><div id="orb" aria-hidden="true"><b></b></div>
 <div class="bulbs t" aria-hidden="true"></div><div class="bulbs b" aria-hidden="true"></div>
 <canvas id="cv" aria-hidden="true"></canvas>
 <main>

@@ -3,7 +3,8 @@ var $ = function (s) { return document.querySelector(s); }, C = JSON.parse(docum
 var calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 function bn(n) { return String(n).replace(/\d/g, function (d) { return '০১২৩৪৫৬৭৮৯'[d]; }); }
 function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; }
-var COL = [['#FF5A5F', '#B3202B'], ['#FFB020', '#B86E00'], ['#34C37A', '#0E7A45'], ['#3FA9F5', '#1364A8'], ['#A46BF5', '#5E2CAD'], ['#FF7AB8', '#B52D72'], ['#19C6C1', '#077B78'], ['#FF8748', '#B84A10'], ['#9BCB3C', '#5A8210'], ['#6C8CFF', '#2F49B8']];
+var COL = [['#F0483E', '#7A0B0B'], ['#5A4C50', '#150D0F'], ['#F3C65A', '#8A5A0C'], ['#C9202B', '#4E0508'], ['#7C6A6E', '#1E1416'], ['#FF6A4D', '#8E1A0E'], ['#E0A93A', '#6E4306'], ['#A5151F', '#38040A'], ['#4A3D41', '#0E0809'], ['#F7D98B', '#9A6B17']];
+var CONF = ['#F3C65A', '#C9202B', '#FFF3D6', '#FF6A4D', '#E0A93A'];
 var speed = 1, busy = false, result = C.result;
 function wait(ms) { return new Promise(function (r) { var left = ms, last = performance.now(); (function f() { var n = performance.now(); left -= (n - last) * speed; last = n; if (left <= 0) r(); else setTimeout(f, 30); })(); }); }
 
@@ -23,19 +24,28 @@ function mixing(on) {
   if (on && !mixNode) { var s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 520; g.gain.value = 0; g.gain.linearRampToValueAtTime(.16, ac.currentTime + .8); s.connect(f); f.connect(g); g.connect(out); s.start(); mixNode = { s: s, g: g }; }
   else if (!on && mixNode) { mixNode.g.gain.linearRampToValueAtTime(0, ac.currentTime + .5); mixNode.s.stop(ac.currentTime + .6); mixNode = null; }
 }
+function beat(at, vol) { tone(92, at, .17, vol, 'triangle', 48); hit(at, vol * .5, 140); tone(80, at + .24, .2, vol * .7, 'triangle', 42); }
+function hearts(sec) { for (var t = 0; t < sec; t += 1.05 - .55 * t / sec) beat(t, .3 + .5 * t / sec); } // যত এগোয় তত দ্রুত
+function boom() { tone(150, 0, .9, .8, 'sine', 34); hit(0, .8, 260); hit(.02, .4, 2400); tone(1320, .05, 1.1, .1, 'sine'); tone(1980, .1, 1.3, .06, 'sine'); }
+var dr;
+function drone(on) {
+  if (!ac || on === !!dr) return; if (!on) { dr.g.gain.linearRampToValueAtTime(0, ac.currentTime + 1); dr.o.forEach(function (o) { o.stop(ac.currentTime + 1.1); }); dr = null; return; }
+  var g = ac.createGain(), f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 330; g.gain.value = 0; g.gain.linearRampToValueAtTime(.09, ac.currentTime + 2); f.connect(g); g.connect(out);
+  dr = { g: g, o: [73.4, 74.1, 110, 130.8].map(function (h) { var o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = h; o.connect(f); o.start(); return o; }) };
+}
 function fanfare(big) { [[523, 0], [659, .14], [784, .28], [1047, .42], [784, .62], [1047, .76]].forEach(function (n) { tone(n[0], n[1], n[1] > .7 ? 1.2 : .3, .34, 'sawtooth'); tone(n[0] / 2, n[1], .35, .2); }); if (big) for (var i = 0; i < 14; i++) tone(1200 + Math.random() * 1600, .9 + i * .09, .3, .1, 'sine'); }
 
 /* ---------- বলের মেশিন ---------- */
-var cv = $('#cv'), g = cv.getContext('2d'), W, H, dpr, M = { x: 0, y: 0, r: 100, a: 1 }, balls = [], N = 42, power = .16, fly = null, conf = [], spr = [], sprR = 0;
+var cv = $('#cv'), g = cv.getContext('2d'), W, H, dpr, M = { x: 0, y: 0, r: 100, a: 1 }, balls = [], N = 42, power = .16, ember = [], conf = [], spr = [], sprR = 0;
 function sprite(d) {
   var r = sprR, c = document.createElement('canvas'), s = Math.ceil(r * 2 * dpr) + 4; c.width = c.height = s; var k = c.getContext('2d'); k.scale(dpr, dpr); k.translate(s / dpr / 2, s / dpr / 2);
   var q = k.createRadialGradient(-r * .34, -r * .42, r * .08, 0, 0, r); q.addColorStop(0, '#fff'); q.addColorStop(.32, COL[d][0]); q.addColorStop(1, COL[d][1]); k.fillStyle = q; k.beginPath(); k.arc(0, 0, r, 0, 7); k.fill();
-  k.fillStyle = '#fff'; k.beginPath(); k.arc(0, 0, r * .6, 0, 7); k.fill(); k.fillStyle = '#062438'; k.font = '800 ' + r * 1.02 + 'px Anek,sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(d, 0, r * .08); return c;
+  k.fillStyle = '#fff'; k.beginPath(); k.arc(0, 0, r * .6, 0, 7); k.fill(); k.fillStyle = '#1A0A0B'; k.font = '600 ' + r * 1.02 + 'px Osw,sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(d, 0, r * .08); return c;
 }
 function size() {
   dpr = Math.min(devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr;
   var b = $('#machine').getBoundingClientRect(), port = W < H, old = M.r, h = b.height;
-  M.r = Math.max(50, Math.min(h * .405, W * (port ? .4 : B.contains('list') ? .13 : .19))); M.x = b.left + b.width / 2; M.y = b.top + Math.max(M.r + 6, (h - M.r * 2.4) / 2 + M.r);
+  M.r = Math.max(50, Math.min(h * .405, W * (port ? .4 : .19))); M.x = b.left + b.width / 2; M.y = b.top + Math.max(M.r + 6, (h - M.r * 2.4) / 2 + M.r);
   sprR = M.r * .118; for (var i = 0; i < 10; i++) spr[i] = sprite(i);
   balls.forEach(function (p) { p.x *= M.r / old; p.y *= M.r / old; });
 }
@@ -62,26 +72,24 @@ function ball(d, x, y, t, s) { g.save(); g.translate(x, y); g.rotate(t); var k =
 function machine() {
   var x = M.x, y = M.y, R = M.r; g.save(); g.globalAlpha = M.a;
   // পায়া
-  g.fillStyle = '#04263C'; g.beginPath(); g.moveTo(x - R * .5, y + R * .8); g.lineTo(x + R * .5, y + R * .8); g.lineTo(x + R * .68, y + R * 1.34); g.lineTo(x - R * .68, y + R * 1.34); g.fill();
-  g.fillStyle = '#FFC93C'; g.fillRect(x - R * .74, y + R * 1.32, R * 1.48, R * .07); g.fillStyle = '#062F4A'; g.beginPath(); g.arc(x, y + R * 1.12, R * .16, 0, 7); g.fill(); g.lineWidth = R * .025; g.strokeStyle = '#FFC93C'; g.stroke();
+  g.fillStyle = '#120809'; g.beginPath(); g.moveTo(x - R * .5, y + R * .8); g.lineTo(x + R * .5, y + R * .8); g.lineTo(x + R * .68, y + R * 1.34); g.lineTo(x - R * .68, y + R * 1.34); g.fill();
+  g.fillStyle = '#E9BE5A'; g.fillRect(x - R * .74, y + R * 1.32, R * 1.48, R * .07); g.fillStyle = '#1E0C0E'; g.beginPath(); g.arc(x, y + R * 1.12, R * .16, 0, 7); g.fill(); g.lineWidth = R * .025; g.strokeStyle = '#E9BE5A'; g.stroke();
   // কাচ
-  g.fillStyle = 'rgba(3,38,62,.55)'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
+  g.fillStyle = 'rgba(16,5,7,.72)'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
   balls.forEach(function (p) { ball(p.d, x + p.x, y + p.y, p.t); });
-  var q = g.createRadialGradient(x - R * .35, y - R * .45, R * .05, x, y, R); q.addColorStop(0, 'rgba(255,255,255,.34)'); q.addColorStop(.35, 'rgba(255,255,255,.05)'); q.addColorStop(.85, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(190,232,255,.4)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
-  g.lineWidth = R * .035; g.strokeStyle = '#FFC93C'; g.stroke(); g.lineWidth = R * .035; g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(x, y, R * .87, 3.6, 4.3); g.stroke();
+  var q = g.createRadialGradient(x - R * .35, y - R * .45, R * .05, x, y, R); q.addColorStop(0, 'rgba(255,255,255,.34)'); q.addColorStop(.35, 'rgba(255,255,255,.05)'); q.addColorStop(.85, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(255,196,120,.38)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
+  g.lineWidth = R * .035; g.strokeStyle = '#E9BE5A'; g.stroke(); g.lineWidth = R * .035; g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(x, y, R * .87, 3.6, 4.3); g.stroke();
   g.restore();
 }
-function burst(n) { if (calm) n = 24; for (var i = 0; i < n; i++) { var L = i % 2; conf.push({ x: L ? W + 10 : -10, y: H * .72, vx: (L ? -1 : 1) * (.25 + Math.random() * .85) * W * .8, vy: -(.7 + Math.random() * .75) * H * 1.15, c: COL[i % 10][0], s: 6 + Math.random() * 9, a: Math.random() * 6, w: (Math.random() - .5) * 14, l: 0 }); } }
+function burst(n) { if (calm) n = 24; for (var i = 0; i < n; i++) { var L = i % 2; conf.push({ x: L ? W + 10 : -10, y: H * .72, vx: (L ? -1 : 1) * (.25 + Math.random() * .85) * W * .8, vy: -(.7 + Math.random() * .75) * H * 1.15, c: CONF[i % 5], s: 6 + Math.random() * 9, a: Math.random() * 6, w: (Math.random() - .5) * 14, l: 0 }); } }
 var last = 0;
 function frame(n) {
-  var dt = Math.min(.034, (n - last) / 1000 || 0); last = n; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  var dt = Math.min(.034, (n - last) / 1000 || 0); last = n; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); if (B.contains('list')) return requestAnimationFrame(frame); // পর্দা খোলা থাকলে পেছনে কিছু আঁকার দরকার নেই
   if (B.contains('done')) M.a = Math.max(0, M.a - dt * 2); else M.a = Math.min(1, M.a + dt * 2);
   if (M.a > 0) { if (!calm || !last) { step(dt / 2); step(dt / 2); } machine(); }
-  if (fly) { // মেশিনের মুখ থেকে নিজের ঘরে
-    fly.p = Math.min(1, fly.p + dt * speed / fly.len); var p = fly.p, e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2, u = 1 - e;
-    var x = u * u * fly.x0 + 2 * u * e * fly.x0 + e * e * fly.x1, y = u * u * fly.y0 + 2 * u * e * (fly.y0 + (fly.y1 - fly.y0) * .55) + e * e * fly.y1;
-    ball(fly.d, x, y, (1 - p) * 9 * (fly.x1 < fly.x0 ? 1 : -1), 1.25 + (fly.s1 - 1.25) * e); if (p >= 1) { var f = fly; fly = null; f.done(); }
-  }
+  // উড়ন্ত আগুনের কণা
+  if (!calm) { if (ember.length < 46) ember.push({ x: Math.random() * W, y: H + 8, v: .04 + Math.random() * .07, s: .8 + Math.random() * 1.9, p: Math.random() * 6 });
+    for (var j = ember.length - 1; j >= 0; j--) { var m = ember[j]; m.y -= m.v * H * dt; m.x += Math.sin(n / 1400 + m.p) * 12 * dt; if (m.y < -8) { ember.splice(j, 1); continue; } g.globalAlpha = Math.max(0, Math.min(1, m.y / H)) * (.35 + .3 * Math.sin(n / 300 + m.p)); g.fillStyle = '#FF9A4A'; g.beginPath(); g.arc(m.x, m.y, m.s, 0, 7); g.fill(); } g.globalAlpha = 1; }
   for (var i = conf.length - 1; i >= 0; i--) { var c = conf[i]; c.l += dt; c.vy += H * 1.15 * dt; c.vx *= 1 - 1.1 * dt; if (c.vy > H * .26) c.vy = H * .26; c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.w * dt; if (c.y > H + 20) { conf.splice(i, 1); continue; } g.save(); g.translate(c.x, c.y); g.rotate(c.a); g.scale(1, Math.cos(c.a * 2.3)); g.fillStyle = c.c; g.fillRect(-c.s / 2, -c.s / 3, c.s, c.s * .66); g.restore(); }
   requestAnimationFrame(frame);
 }
@@ -89,15 +97,20 @@ function frame(n) {
 /* ---------- ড্রয়ের ধাপ ---------- */
 var slots = [].slice.call(document.querySelectorAll('#slots i')), say = function (t) { $('#say').textContent = t; };
 var NTH = ['প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ', 'পঞ্চম', 'ষষ্ঠ', 'সপ্তম', 'অষ্টম', 'নবম', 'শেষ'];
-function reset() { slots.forEach(function (s) { s.className = ''; s.textContent = ''; }); $('#win').textContent = ''; $('#win').className = ''; $('#live').textContent = ''; B.remove('done', 'hot', 'list'); conf = []; if (balls.length < N) fill(); say(''); }
-function drop(i, d) {
-  return new Promise(function (ok) {
-    var b = slots[i].getBoundingClientRect(), best = 0; balls.forEach(function (p, k) { if (p.y > balls[best].y) best = k; }); if (balls.length) balls.splice(best, 1);
-    tone(320, 0, .22, .3, 'sine', 900);
-    fly = { d: d, p: 0, len: i === 9 ? 2.2 : 1.6, x0: M.x, y0: M.y + M.r * 1.12, x1: b.left + b.width / 2, y1: b.top + b.height / 2, s1: b.width / 2 / sprR, done: function () {
-      var s = slots[i]; s.className = 'on'; s.style.setProperty('--c', COL[d][0]); s.style.setProperty('--d', COL[d][1]); s.appendChild(el('span', '', d)); hit(0, .5, 700); tone(440 * Math.pow(2, i / 12), .02, .5, .32); ok();
-    } };
-  });
+function reset() { slots.forEach(function (s) { s.className = ''; s.textContent = ''; }); $('#win').textContent = ''; $('#win').className = ''; $('#live').textContent = ''; B.remove('done', 'hot', 'list', 'dark', 'focus'); $('#orb').className = ''; halt(); conf = []; if (balls.length < N) fill(); say(''); }
+// বলটা প্রথমে "?" হয়ে মাঝখানে আসে, থামে, তারপর ফেটে নম্বর বেরোয় এবং নিজের ঘরে যায়
+var orb = $('#orb'), at0;
+function move(x, y, k, ms, ease) { var to = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%) scale(' + k + ')', a = orb.animate([{ transform: at0 || to }, { transform: to }], { duration: ms, easing: ease || 'ease', fill: 'forwards' }); a.playbackRate = speed; at0 = to; return wait(ms); }
+async function drop(i, d) {
+  var best = 0; balls.forEach(function (p, k) { if (p.y > balls[best].y) best = k; }); if (balls.length) balls.splice(best, 1);
+  var o = orb.offsetWidth || 200, b = slots[i].getBoundingClientRect(), face = orb.firstElementChild; face.textContent = '?'; orb.className = 'veil'; at0 = null; orb.getAnimations().forEach(function (a) { a.cancel(); });
+  B.add('focus'); tone(160, 0, 1, .22, 'sine', 520);
+  at0 = 'translate(' + M.x + 'px,' + (M.y + M.r * 1.12) + 'px) translate(-50%,-50%) scale(' + M.r * .24 / o + ')';
+  await move(W / 2, H * .44, 1, 1000, 'cubic-bezier(.3,.1,.2,1)');
+  orb.className = 'veil hold'; var h = 1000 + Math.max(0, i - 6) * 500; hearts(h / 1000); await wait(h);
+  face.textContent = d; orb.style.setProperty('--c', COL[d][0]); orb.style.setProperty('--d', COL[d][1]); orb.className = 'open'; boom(); await wait(1300);
+  B.remove('focus'); await move(b.left + b.width / 2, b.top + b.height / 2, b.width / o, 650, 'cubic-bezier(.5,0,.3,1)');
+  var s = slots[i]; s.className = 'on'; s.style.setProperty('--c', COL[d][0]); s.style.setProperty('--d', COL[d][1]); s.appendChild(el('span', '', d)); orb.className = ''; hit(0, .5, 700);
 }
 async function count() { for (var k = 3; k; k--) { var c = $('#count'); c.className = ''; c.textContent = bn(k); void c.offsetWidth; c.className = 'go'; tone(k > 1 ? 440 : 660, 0, .3, .35); await wait(900); } $('#count').textContent = ''; }
 // এক চাপে একটা নম্বর; প্রতিটার পর কারা টিকে আছে সেই তালিকা
@@ -107,40 +120,65 @@ var PACE = [3, 5, 8, 12], pace = 5; try { pace = PACE.indexOf(+localStorage.pace
 function paceUi() { $('#pace').textContent = 'সময়: ' + bn(pace) + ' সেকেন্ড'; }
 function press1(label, hint) {
   return new Promise(function (ok) {
-    var b = $('#step'); b.textContent = label; b.hidden = false; $('#skip').hidden = true; say(B.contains('fs') ? '' : hint || ''); size(); wake(); var v = $('#live'); if (v.scrollHeight > v.clientHeight + 1) refit();
+    var b = $('#step'); b.textContent = label; b.hidden = false; $('#skip').hidden = true; say(B.contains('fs') ? '' : hint || ''); size(); wake();
     go = function () { go = null; b.hidden = true; $('#skip').hidden = false; speed = 1; size(); ok(); };
   });
 }
 async function show(r) {
-  var st = r.steps && r.steps.length === 11 ? r.steps : null; B.add('hot'); if (st) { B.add('list'); board(r, 0); } size();
+  var st = r.steps && r.steps.length === 11 ? r.steps : null; B.add('hot'); size(); drone(true);
   for (var i = 0; i < 10; i++) {
     if (i) await press1('পরের নম্বর (' + bn(i + 1) + '/১০)', bn(i) + 'টি নম্বর উঠেছে');
-    power = 1; mixing(true); slots[i].className = 'next'; say(NTH[i] + ' সংখ্যা'); var t = (pace + Math.max(0, i - 6)) * 1000; if (i > 6) roll(t / 1000); await wait(t); await drop(i, +r.number[i]); power = .16; mixing(false);
-    if (st) { await wait(450); await out1(r, i + 1); board(r, i + 1); }
+    if (B.contains('list')) { await shut(); size(); }
+    B.add('dark'); power = 1; mixing(true); slots[i].className = 'next'; say(NTH[i] + ' সংখ্যা' + (st ? st[i].p ? ' · ' + bn(st[i].p) + (i ? ' জন টিকে আছে' : ' জন অপেক্ষায়') : '' : ''));
+    var t = (pace + Math.max(0, i - 6)) * 1000; hearts(t / 1000); if (i > 6) roll(t / 1000); await wait(t); power = .16; mixing(false); await drop(i, +r.number[i]); B.remove('dark'); say('');
+    if (st) { await wait(350); await screen(r, i + 1); }
   }
-  await press1('ফলাফল দেখুন', 'ড্র নম্বর সম্পূর্ণ'); B.remove('list'); B.add('done'); size(); await winners(r);
+  await press1('ফলাফল দেখুন', 'ড্র নম্বর সম্পূর্ণ'); if (B.contains('list')) await shut(); drone(false); B.add('done'); size(); await winners(r);
 }
-// যারা এই নম্বরে বাদ পড়ল তাদের কার্ড লাল হয়ে সরে যায়
-async function out1(r, k) {
-  var n = 0; [].forEach.call(document.querySelectorAll('#live .mini'), function (e) { if (e.dataset.c.slice(0, k) !== r.number.slice(0, k)) { e.classList.add('gone'); n++; } });
-  if (r.steps[k - 1].p > r.steps[k].p) tone(300, 0, .35, .22, 'sawtooth', 120); if (n) await wait(1100);
+
+/* ---------- মিলে যাওয়া সবার পর্দা ---------- */
+var seen = null, sc = 0; // seen: পর্দার মাপ বদলালে আবার মাপমতো বসে
+function halt() { sc++; }
+async function shut() { halt(); $('#live').className = 'shut'; tone(620, 0, .3, .12, 'sine', 120); await wait(380); B.remove('list'); $('#live').className = ''; $('#live').textContent = ''; seen = null; }
+function row1(w, n, i) {
+  var m = el('div', 'nm'), e = el('em'); m.dataset.c = w.card; m.style.animationDelay = Math.min(i * .035, .9) + 's';
+  m.appendChild(el('b', '', w.name)); m.appendChild(el('small', '', w.phone)); e.appendChild(el('i', 'hit', w.card.slice(0, n))); e.appendChild(el('i', '', w.card.slice(n))); m.appendChild(e); return m;
 }
-var seen = null; // পর্দার মাপ বদলালে তালিকা আবার মাপমতো বসে
-function refit() { if (seen && B.contains('list') && !$('.mini.gone')) board(seen[0], seen[1]); }
-function board(r, k) {
-  seen = [r, k];
-  var s = r.steps[k], was = k ? r.steps[k - 1] : s, box = $('#live'), n = k, hd = el('div', 'cnt'), d; box.textContent = '';
-  d = el('div', 'in'); d.appendChild(el('b', '', bn(s.p))); d.appendChild(el('span', '', k ? 'জন টিকে আছে' : 'জন অংশ নিচ্ছে')); hd.appendChild(d);
-  if (k) { d = el('div', 'off'); d.appendChild(el('b', '', bn(was.p - s.p))); d.appendChild(el('span', '', 'জন বাদ গেল')); hd.appendChild(d); }
-  box.appendChild(hd);
-  if (!k) { box.appendChild(el('p', 'hint', 'মোট ' + bn(s.c) + 'টি কার্ড। প্রতিটা নম্বরের পর যাদের কার্ড মিলবে, তারাই থাকবে।')); return; }
-  while (n && !r.steps[n].p) n--;
-  if (n < k) box.appendChild(el('p', 'hint', n ? 'আর কেউ টিকে নেই। সবচেয়ে দূর পর্যন্ত, ' + bn(n) + 'টি নম্বর মিলিয়ে গিয়েছিল:' : 'প্রথম নম্বরেই সবাই বাদ পড়েছে।')); if (!n) return;
-  if (n === k && s.c > s.p) box.appendChild(el('p', 'hint', 'তাদের ' + bn(s.c) + 'টি কার্ড'));
-  var l = r.steps[n].l, ls = el('div', 'minis' + (l.length < 4 ? ' few' : '') + (n < k ? ' old' : '')); box.appendChild(ls);
-  l.forEach(function (w, i) { var m = el('div', 'mini'), e = el('em'); m.dataset.c = w.card; m.style.animationDelay = Math.min(i * .04, .6) + 's'; m.appendChild(el('b', '', w.name)); m.appendChild(el('small', '', w.phone)); w.card.split('').forEach(function (c, x) { e.appendChild(el('i', x < n ? 'hit' : '', c)); }); m.appendChild(e); ls.appendChild(m); });
-  var more = el('p', 'more'), fit = function () { more.textContent = r.steps[n].c > ls.children.length ? 'আরও ' + bn(r.steps[n].c - ls.children.length) + 'টি কার্ড' : ''; }; box.appendChild(more); fit();
-  while (ls.children.length > 1 && box.scrollHeight > box.clientHeight + 1) { ls.lastChild.remove(); fit(); } // পর্দায় যতগুলো ধরে
+function wall(l, n, cls) {
+  var o = $('#wall'); if (o) o.remove(); var c = l.length, w = el('div', c < 4 ? 'few' : c < 9 ? 'some' : c < 25 ? 'lots' : 'all'); w.id = 'wall'; if (cls) w.classList.add(cls);
+  l.forEach(function (x, i) { w.appendChild(row1(x, n, i)); }); $('#live').insertBefore(w, $('#live .more')); return w;
+}
+function tick(e, from, to, ms) { var p = 0; return (async function () { while (p < 1) { await wait(40); p = Math.min(1, p + 40 / ms); e.textContent = bn(Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)))); } })(); }
+function room() { var v = $('#live'); v.style.paddingBottom = (B.contains('fs') ? H * .06 : H - $('nav').getBoundingClientRect().top + 10) + 'px'; }
+async function screen(r, k) {
+  var s = r.steps[k], was = r.steps[k - 1], v = $('#live'), num = r.number.slice(0, k), bar = el('div', 'bar'), c = el('div', 'cnt'), a = el('b', '', bn(was.p)), z = el('b', '', bn(0)), d;
+  v.textContent = ''; for (var i = 0; i < 10; i++) bar.appendChild(el('i', i < k ? 'hit' + (i === k - 1 ? ' new' : '') : '', i < k ? r.number[i] : '?')); v.appendChild(bar);
+  d = el('div', 'in'); d.appendChild(a); d.appendChild(el('span', '', 'জন টিকে আছে')); c.appendChild(d); d = el('div', 'off'); d.appendChild(z); d.appendChild(el('span', '', 'জন বাদ গেল')); c.appendChild(d); v.appendChild(c);
+  v.appendChild(el('p', 'hint')); v.appendChild(el('p', 'more'));
+  B.add('list'); size(); room(); v.className = 'turn'; tone(90, 0, .5, .3, 'sawtooth', 640); hit(0, .35, 3200); await wait(650);
+  if (k > 1 && was.p) { // আগের সবাই আসে, তারপর যারা মিলল না তারা মিলিয়ে যায়
+    var ok = function (x) { return x.card.slice(0, k) === num; }, l = was.l.filter(ok).slice(0, 12).concat(was.l.filter(function (x) { return !ok(x); }).slice(0, 28)).sort(function (x, y) { return x.card < y.card ? -1 : 1; });
+    var w = wall(l, k - 1, 'scan'), h = $('#live .hint'); h.textContent = 'মিলিয়ে দেখা হচ্ছে…'; await wait(1500); h.textContent = '';
+    if (was.p > s.p) tone(300, 0, .7, .2, 'sawtooth', 70);
+    [].forEach.call(w.children, function (e) { if (e.dataset.c.slice(0, k) !== num) e.classList.add('gone'); else { e.classList.add('stay'); e.querySelector('.hit').textContent = num; e.querySelector('i:last-child').textContent = e.dataset.c.slice(k); } });
+    await Promise.all([tick(a, was.p, s.p, 1200), tick(z, 0, was.p - s.p, 1200), wait(1500)]);
+  } else { if (s.p) wall(s.l, k); await Promise.all([tick(a, was.p, s.p, 1200), tick(z, 0, was.p - s.p, 1200)]); }
+  board(r, k, k === 1 && s.p); if (s.p) [523, 659, 784].forEach(function (f, i) { tone(f, i * .09, .7, .13, 'sine'); }); await wait(500);
+}
+function refit() { if (seen && B.contains('list')) { room(); crawl(); } }
+function board(r, k, keep) {
+  seen = [r, k]; var s = r.steps[k], n = k; while (n && !r.steps[n].p) n--;
+  $('#live .hint').textContent = n < k ? n ? 'আর কেউ টিকে নেই। সবচেয়ে দূর পর্যন্ত, শুরু থেকে ' + bn(n) + 'টি সংখ্যা মিলেছিল যাদের' : 'প্রথম সংখ্যাতেই সবাই বাদ পড়েছে।' : (k > 1 ? 'প্রথম ' + bn(k) + 'টি সংখ্যা' : 'প্রথম সংখ্যা') + ' মিলেছে যাদের' + (s.c > s.p ? ' · ' + bn(s.c) + 'টি কার্ড' : '');
+  if (!keep) { if (n) wall(r.steps[n].l, n, n < k ? 'old' : ''); else if ($('#wall')) $('#wall').remove(); }
+  $('#live .more').textContent = n && r.steps[n].c > r.steps[n].l.length ? 'আরও ' + bn(r.steps[n].c - r.steps[n].l.length) + 'টি কার্ড' : ''; crawl();
+}
+// নাম পর্দায় না ধরলে সিনেমার শেষের নামের মতো ধীরে ওপরে ওঠে, শেষ হলে আবার শুরু
+function crawl() {
+  halt(); var me = sc, w = $('#wall'), y = 0, hold = 3, last = performance.now(); if (!w) return; w.classList.remove('roll'); w.scrollTop = 0; if (w.scrollHeight <= w.clientHeight + 10) return; w.classList.add('roll');
+  var v = Math.max(H * .06, Math.min(H * .16, w.scrollHeight / 45)); w.onwheel = w.ontouchstart = function () { hold = 4; y = -1; };
+  (function f(n) { if (me !== sc) return; var dt = Math.min(.1, (n - last) / 1000 || 0), max = w.scrollHeight - w.clientHeight; last = n;
+    if (hold > 0) { hold -= dt; if (hold <= 0 && y >= max) { y = 0; w.scrollTop = 0; hold = 3; } } else { if (y < 0) y = w.scrollTop; y += v * dt; w.scrollTop = y; if (y >= max) { y = max; hold = 3; } }
+    requestAnimationFrame(f); })(last);
 }
 function ticket(w, delay) {
   var t = el('div', 'tk'); t.style.animationDelay = delay + 's'; t.appendChild(el('b', '', w.name)); t.appendChild(el('small', '', w.phone)); var e = el('em');
@@ -168,7 +206,7 @@ function ui(run) { busy = run; $('#go').hidden = run || (!!result && !C.demo); $
 async function play(get) {
   if (busy) return; audio(); speed = 1; reset(); ui(true);
   try { var both = await Promise.all([get(), count()]); result = both[0]; await show(result); if (!C.demo) await post('shown').then(function (x) { C.held = false; return x; }).catch(function () { return wait(2500).then(function () { return post('shown'); }); }).catch(function () { say('ফল অ্যাপে পাঠানো যায়নি। ইন্টারনেট দেখে "আবার দেখান" চাপুন, নইলে এক ঘণ্টা পর নিজে যাবে।'); }); }
-  catch (e) { power = .16; mixing(false); reset(); say(e.message || 'সমস্যা হয়েছে। আবার চেষ্টা করুন।'); }
+  catch (e) { power = .16; mixing(false); drone(false); reset(); say(e.message || 'সমস্যা হয়েছে। আবার চেষ্টা করুন।'); }
   speed = 1; go = null; ui(false); wake();
 }
 $('#go').onclick = function () { play(function () { return post(C.demo ? 'demo' : 'run'); }); };
@@ -178,7 +216,7 @@ $('#next').onclick = function () { var b = this; b.disabled = true; post('next')
     b.disabled = false; history.replaceState(null, '', 'stage.php?id=' + r.id); document.title = r.title; result = null; C.held = false; C.pool = r.pool; reset(); ui(false); idle();
   }, function (e) { b.disabled = false; say(e.message); }); };
 $('#pace').onclick = function () { pace = PACE[(PACE.indexOf(pace) + 1) % PACE.length]; try { localStorage.pace = pace; } catch (e) {} paceUi(); }; paceUi();
-$('#skip').onclick = function () { speed = 6; };
+$('#skip').onclick = function () { speed = 6; orb.getAnimations().forEach(function (a) { a.playbackRate = 6; }); };
 $('#mute').onclick = function () { muted = !muted; if (out) out.gain.value = muted ? 0 : .5; $('#mute').setAttribute('aria-pressed', muted); $('#mute').textContent = muted ? 'শব্দ চালু' : 'শব্দ বন্ধ'; };
 $('#full').onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); };
 var qt; function wake() { B.remove('quiet'); clearTimeout(qt); qt = setTimeout(function () { if (busy) B.add('quiet'); }, 2500); } // ড্র চলার সময় বাটন ও মাউস লুকায়
@@ -207,5 +245,5 @@ document.addEventListener('fullscreenchange', full); if (fsq.addEventListener) f
 
 size(); ui(false); idle();
 size(); fill(); requestAnimationFrame(frame);
-if (document.fonts && document.fonts.load) document.fonts.load('800 40px Anek', '0').then(size, function () {});
+if (document.fonts && document.fonts.load) { document.fonts.load('700 40px Srf', 'ক'); document.fonts.load('600 40px Osw', '0').then(size, function () {}); }
 })();
