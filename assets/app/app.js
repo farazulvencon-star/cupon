@@ -324,7 +324,7 @@ var V = {
       + banners() + quick()
       + (myWins().some(function (d) { return Store.get('winseen', []).indexOf(d.id) < 0; }) ? '<button class="box sell won" data-go="draws">' + I.gift + '<span><b>অভিনন্দন! আপনার কার্ড জিতেছে</b><br>ফল দেখতে চাপুন</span></button>' : '')
       + (on('coupon') ? '<button class="pcard" data-go="add"><b>' + esc(set('coupon_title')) + '</b><p>' + esc(set('coupon_text')) + '</p><span class="strip">' + esc(set('coupon_btn') || 'কুপন অ্যাক্টিভ করুন') + '</span></button>' : '')
-      + (on('tutorial') ? '<button class="box sell tut" data-go="tutorials">' + I.play + '<span><b>টিউটোরিয়াল</b><br><span class="mute">' + (tuts().length ? 'অ্যাপ কীভাবে চালাবেন, ' + bn(tuts().length) + 'টি ভিডিওতে দেখুন' : 'অ্যাপ চালানোর ভিডিও শীঘ্রই আসছে') + '</span></span></button>' : '')
+      + (on('tutorial') ? '<button class="box sell tut" data-go="tutorials">' + I.play + '<span><b>টিউটোরিয়াল</b><br><span class="mute">' + (tuts().length ? 'অ্যাপ কীভাবে চালাবেন, ভিডিওতে দেখুন' : 'অ্যাপ চালানোর ভিডিও শীঘ্রই আসছে') + '</span></span></button>' : '')
       + '<div class="chips">' + c.map(function (x) { return '<button data-cat="' + x.id + '"' + (S.cat === x.id ? ' class="on"' : '') + '>' + esc(x.name) + '</button>'; }).join('') + '</div><div id="list">' + cards(filtered()) + '</div>'
       + (on('seller') && !isSeller() ? '<button class="box sell" data-go="sellers">' + I.shop + '<span><b>আমাদের সেলার হোন</b><br><span class="mute">আমাদের প্রোডাক্ট ও কুপন কার্ড বিক্রি করুন</span></span></button>' : '') + '</main>' + nav('home');
   },
@@ -395,7 +395,7 @@ var V = {
   // উইনার লিস্ট: দিন ধরে সাজানো; আগে সেদিনের লাইভ ভিডিও, তারপর সেদিনের বিজয়ী
   tutorials: function () {
     var l = on('tutorial') ? tuts() : [];
-    return head('টিউটোরিয়াল', 1, '') + '<main>' + (l.length ? l.map(function (x) { return '<div class="box vid tv">' + video(x.yt, x.title) + '<b>' + esc(x.title) + '</b>' + (x.about ? '<p class="mute">' + esc(x.about) + '</p>' : '') + '<button class="lnk" data-yo="' + esc(x.yt) + '">ইউটিউবে দেখুন</button></div>'; }).join('') : empty('ভিডিও শীঘ্রই আসছে', 'অ্যাপ কীভাবে চালাবেন, তার ভিডিও এখানে পাবেন।')) + '</main>';
+    return head('টিউটোরিয়াল', 1, '') + '<main>' + (l.length ? l.map(function (x) { return '<div class="box vid tv">' + video(x.yt, x.title) + '<b>' + esc(x.title) + '</b>' + (x.about ? '<p class="mute">' + esc(x.about) + '</p>' : '') + '</div>'; }).join('') : empty('ভিডিও শীঘ্রই আসছে', 'অ্যাপ কীভাবে চালাবেন, তার ভিডিও এখানে পাবেন।')) + '</main>';
   },
   winners: function () {
     var mine = {}, by = {}, days = []; myCards().forEach(function (c) { mine[c.card_no] = 1; });
