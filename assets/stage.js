@@ -25,12 +25,13 @@ function mixing(on) {
   else if (!on && mixNode) { mixNode.g.gain.linearRampToValueAtTime(0, ac.currentTime + .5); mixNode.s.stop(ac.currentTime + .6); mixNode = null; }
 }
 function beat(at, vol) { tone(92, at, .17, vol, 'triangle', 48); hit(at, vol * .5, 140); tone(80, at + .24, .2, vol * .7, 'triangle', 42); }
-function hearts(sec) { for (var t = 0; t < sec; t += 1.05 - .55 * t / sec) beat(t, .3 + .5 * t / sec); } // যত এগোয় তত দ্রুত
+// গা ছমছমে লম্বা সুর, মাঝে মাঝে
+function eerie(vol) { if (!ac) return; var h = [311, 370, 415, 466, 622][Math.random() * 5 | 0]; [h, h * 1.006].forEach(function (f) { var t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * .94, t + 3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 1.1); g.gain.linearRampToValueAtTime(0, t + 3); o.connect(g); g.connect(out); o.start(t); o.stop(t + 3.1); }); }
 function boom() { tone(150, 0, .9, .8, 'sine', 34); hit(0, .8, 260); hit(.02, .4, 2400); tone(1320, .05, 1.1, .1, 'sine'); tone(1980, .1, 1.3, .06, 'sine'); }
 var dr;
-function drone(on) {
-  if (!ac || on === !!dr) return; if (!on) { dr.g.gain.linearRampToValueAtTime(0, ac.currentTime + 1); dr.o.forEach(function (o) { o.stop(ac.currentTime + 1.1); }); dr = null; return; }
-  var g = ac.createGain(), f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 330; g.gain.value = 0; g.gain.linearRampToValueAtTime(.09, ac.currentTime + 2); f.connect(g); g.connect(out);
+function drone(on, sec) { // শুধু নম্বর ওঠার সময় বাজে, ধীরে বাড়ে
+  if (!ac || on === !!dr) return; if (!on) { dr.g.gain.cancelScheduledValues(ac.currentTime); dr.g.gain.setTargetAtTime(0, ac.currentTime, .12); dr.o.forEach(function (o) { o.stop(ac.currentTime + 1.1); }); dr = null; return; }
+  var g = ac.createGain(), f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 330; g.gain.value = 0; g.gain.linearRampToValueAtTime(.05, ac.currentTime + 2); g.gain.linearRampToValueAtTime(.17, ac.currentTime + Math.max(3, sec || 0)); f.connect(g); g.connect(out);
   dr = { g: g, o: [73.4, 74.1, 110, 130.8].map(function (h) { var o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = h; o.connect(f); o.start(); return o; }) };
 }
 function fanfare(big) { [[523, 0], [659, .14], [784, .28], [1047, .42], [784, .62], [1047, .76]].forEach(function (n) { tone(n[0], n[1], n[1] > .7 ? 1.2 : .3, .34, 'sawtooth'); tone(n[0] / 2, n[1], .35, .2); }); if (big) for (var i = 0; i < 14; i++) tone(1200 + Math.random() * 1600, .9 + i * .09, .3, .1, 'sine'); }
@@ -101,39 +102,61 @@ function reset() { slots.forEach(function (s) { s.className = ''; s.textContent 
 // বলটা প্রথমে "?" হয়ে মাঝখানে আসে, থামে, তারপর ফেটে নম্বর বেরোয় এবং নিজের ঘরে যায়
 var orb = $('#orb'), at0;
 function move(x, y, k, ms, ease) { var to = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%) scale(' + k + ')', a = orb.animate([{ transform: at0 || to }, { transform: to }], { duration: ms, easing: ease || 'ease', fill: 'forwards' }); a.playbackRate = speed; at0 = to; return wait(ms); }
+// এক নম্বরের পুরো অপেক্ষা: প্রথমে মেশিন ঘোরে, তারপর "?" বল মাঝখানে এসে কাঁপতে থাকে
+async function suspense(i, sec, first) {
+  var t = 0, last = performance.now(), nb = 0, ne = 4, ng = 0, out1 = false, quiet = false, cap = -1, p, face = orb.firstElementChild;
+  var C2 = [[0, first], [.18, 'মেশিন ঘুরছে…'], [.36, 'কার কার্ডে আছে এই সংখ্যা?'], [.52, 'একটা বল বেরিয়ে আসছে…'], [.7, 'এটা কত হতে পারে?'], [.9, 'এবার…']];
+  drone(true, sec); mixing(true); power = .8;
+  while (t < sec) {
+    await new Promise(function (r) { setTimeout(r, 40); }); var n = performance.now(); t += (n - last) / 1000 * speed; last = n; p = Math.min(1, t / sec);
+    for (var c = C2.length - 1; c > cap; c--) if (p >= C2[c][0]) { cap = c; say(C2[c][1]); break; }
+    if (!out1 && p >= .52) {
+      out1 = true; power = .16; mixing(false); B.add('focus');
+      var best = 0; balls.forEach(function (b, k) { if (b.y > balls[best].y) best = k; }); if (balls.length) balls.splice(best, 1);
+      face.textContent = '?'; orb.className = 'veil hold'; orb.getAnimations().forEach(function (a) { a.cancel(); }); if (speed === 1) tone(160, 0, 1.6, .22, 'sine', 520);
+      at0 = 'translate(' + M.x + 'px,' + (M.y + M.r * 1.12) + 'px) translate(-50%,-50%) scale(' + M.r * .24 / (orb.offsetWidth || 200) + ')'; move(W / 2, H * .44, 1, 2200, 'cubic-bezier(.3,.1,.2,1)');
+    }
+    if (out1) { orb.style.setProperty('--p', Math.min(1, (p - .52) / .47)); if (p > .7 && t >= ng) { orb.classList.add('ghost'); face.textContent = Math.random() * 10 | 0; ng = t + .12 + .3 * (p - .7) / .3; } }
+    else if (!calm && Math.random() < .012) { B.add('flick'); setTimeout(function () { B.remove('flick'); }, 90 + Math.random() * 160); }
+    if (speed > 1) continue;
+    if (sec - t < 1.4) { if (!quiet) { quiet = true; drone(false); } continue; } // ফাটার ঠিক আগে এক মুহূর্ত নীরবতা
+    if (t >= nb) { beat(0, .28 + .5 * p); nb = t + 1.35 - .85 * p; orb.style.setProperty('--b', (1.2 - .7 * p) + 's'); }
+    if (t >= ne) { eerie(.05 + .06 * p); ne = t + 4 + Math.random() * 4; }
+  }
+  drone(false); speed = 1; orb.getAnimations().forEach(function (a) { a.finish(); });
+}
 async function drop(i, d) {
-  var best = 0; balls.forEach(function (p, k) { if (p.y > balls[best].y) best = k; }); if (balls.length) balls.splice(best, 1);
-  var o = orb.offsetWidth || 200, b = slots[i].getBoundingClientRect(), face = orb.firstElementChild; face.textContent = '?'; orb.className = 'veil'; at0 = null; orb.getAnimations().forEach(function (a) { a.cancel(); });
-  B.add('focus'); tone(160, 0, 1, .22, 'sine', 520);
-  at0 = 'translate(' + M.x + 'px,' + (M.y + M.r * 1.12) + 'px) translate(-50%,-50%) scale(' + M.r * .24 / o + ')';
-  await move(W / 2, H * .44, 1, 1000, 'cubic-bezier(.3,.1,.2,1)');
-  orb.className = 'veil hold'; var h = 1000 + Math.max(0, i - 6) * 500; hearts(h / 1000); await wait(h);
-  face.textContent = d; orb.style.setProperty('--c', COL[d][0]); orb.style.setProperty('--d', COL[d][1]); orb.className = 'open'; boom(); await wait(1300);
-  B.remove('focus'); await move(b.left + b.width / 2, b.top + b.height / 2, b.width / o, 650, 'cubic-bezier(.5,0,.3,1)');
+  var o = orb.offsetWidth || 200, b = slots[i].getBoundingClientRect(), face = orb.firstElementChild;
+  face.textContent = d; orb.style.setProperty('--c', COL[d][0]); orb.style.setProperty('--d', COL[d][1]); orb.className = 'open'; say(''); boom(); await wait(2200);
+  B.remove('focus'); await move(b.left + b.width / 2, b.top + b.height / 2, b.width / o, 900, 'cubic-bezier(.5,0,.3,1)');
   var s = slots[i]; s.className = 'on'; s.style.setProperty('--c', COL[d][0]); s.style.setProperty('--d', COL[d][1]); s.appendChild(el('span', '', d)); orb.className = ''; hit(0, .5, 700);
 }
 async function count() { for (var k = 3; k; k--) { var c = $('#count'); c.className = ''; c.textContent = bn(k); void c.offsetWidth; c.className = 'go'; tone(k > 1 ? 440 : 660, 0, .3, .35); await wait(900); } $('#count').textContent = ''; }
 // এক চাপে একটা নম্বর; প্রতিটার পর কারা টিকে আছে সেই তালিকা
 var go = null;
-// প্রতিটা নম্বরের আগে মেশিন কত সেকেন্ড ঘুরবে; শেষ তিনটায় একটু বেশি। এই কম্পিউটারে মনে থাকে
-var PACE = [3, 5, 8, 12], pace = 5; try { pace = PACE.indexOf(+localStorage.pace) < 0 ? 5 : +localStorage.pace; } catch (e) {}
+// চাপ দেওয়ার পর একটা নম্বর বেরোতে কত সেকেন্ড লাগবে। এই কম্পিউটারে মনে থাকে
+var PACE = [15, 30, 60, 90], pace = 60; try { pace = PACE.indexOf(+localStorage.pace) < 0 ? 60 : +localStorage.pace; } catch (e) {}
 function paceUi() { $('#pace').textContent = 'সময়: ' + bn(pace) + ' সেকেন্ড'; }
 function press1(label, hint) {
   return new Promise(function (ok) {
-    var b = $('#step'); b.textContent = label; b.hidden = false; $('#skip').hidden = true; say(B.contains('fs') ? '' : hint || ''); size(); wake();
+    var b = $('#step'); b.textContent = label; b.hidden = false; $('#skip').hidden = true; say(hint || ''); size(); wake();
     go = function () { go = null; b.hidden = true; $('#skip').hidden = false; speed = 1; size(); ok(); };
   });
 }
 async function show(r) {
-  var st = r.steps && r.steps.length === 11 ? r.steps : null; B.add('hot'); size(); drone(true);
+  var st = r.steps && r.steps.length === 11 ? r.steps : null, left = function (k) { return st ? st[k].p ? ' · ' + bn(st[k].p) + (k ? ' জন টিকে আছে' : ' জন অপেক্ষায়') : ' · আর কেউ টিকে নেই' : ''; }; B.add('hot'); size();
   for (var i = 0; i < 10; i++) {
-    if (i) await press1('পরের নম্বর (' + bn(i + 1) + '/১০)', bn(i) + 'টি নম্বর উঠেছে');
-    if (B.contains('list')) { await shut(); size(); }
-    B.add('dark'); power = 1; mixing(true); slots[i].className = 'next'; say(NTH[i] + ' সংখ্যা' + (st ? st[i].p ? ' · ' + bn(st[i].p) + (i ? ' জন টিকে আছে' : ' জন অপেক্ষায়') : '' : ''));
-    var t = (pace + Math.max(0, i - 6)) * 1000; hearts(t / 1000); if (i > 6) roll(t / 1000); await wait(t); power = .16; mixing(false); await drop(i, +r.number[i]); B.remove('dark'); say('');
-    if (st) { await wait(350); await screen(r, i + 1); }
+    if (i) await press1('পরের নম্বর (' + bn(i + 1) + '/১০)', bn(i) + 'টি নম্বর উঠেছে' + left(i));
+    B.add('dark'); slots[i].className = 'next'; await suspense(i, pace, NTH[i] + ' সংখ্যা' + left(i)); await drop(i, +r.number[i]); B.remove('dark');
+    if (st && st[i].p) { await wait(500); await screen(r, i + 1); await linger(); await shut(); size(); } // তালিকা দেখিয়ে আবার মেশিনে; সবাই আগেই বাদ পড়লে তালিকা আর খোলে না
   }
-  await press1('ফলাফল দেখুন', 'ড্র নম্বর সম্পূর্ণ'); if (B.contains('list')) await shut(); drone(false); B.add('done'); size(); await winners(r);
+  await press1('ফলাফল দেখুন', 'ড্র নম্বর সম্পূর্ণ'); B.add('done'); size(); await winners(r);
+}
+// তালিকা কিছুক্ষণ থাকে, নাম বেশি হলে একবার পুরোটা ওঠা পর্যন্ত (সর্বোচ্চ ৪৫ সেকেন্ড); চাপলে আগেই মেশিনে ফেরে
+var stay = 8;
+async function linger() {
+  var b = $('#back'), end = false; speed = 1; b.hidden = false; $('#skip').hidden = true; wake(); go = function () { end = true; };
+  for (var t = 0; t < stay && !end; t += .1) await wait(100); go = null; b.hidden = true; $('#skip').hidden = false; speed = 1;
 }
 
 /* ---------- মিলে যাওয়া সবার পর্দা ---------- */
@@ -174,8 +197,8 @@ function board(r, k, keep) {
 }
 // নাম পর্দায় না ধরলে সিনেমার শেষের নামের মতো ধীরে ওপরে ওঠে, শেষ হলে আবার শুরু
 function crawl() {
-  halt(); var me = sc, w = $('#wall'), y = 0, hold = 3, last = performance.now(); if (!w) return; w.classList.remove('roll'); w.scrollTop = 0; if (w.scrollHeight <= w.clientHeight + 10) return; w.classList.add('roll');
-  var v = Math.max(H * .06, Math.min(H * .16, w.scrollHeight / 45)); w.onwheel = w.ontouchstart = function () { hold = 4; y = -1; };
+  halt(); var me = sc, w = $('#wall'), y = 0, hold = 3, last = performance.now(); stay = w ? 8 : 5; if (!w) return; w.classList.remove('roll'); w.scrollTop = 0; if (w.scrollHeight <= w.clientHeight + 10) return; w.classList.add('roll');
+  var v = Math.max(H * .06, Math.min(H * .16, w.scrollHeight / 45)); stay = Math.min(45, (w.scrollHeight - w.clientHeight) / v + 6); w.onwheel = w.ontouchstart = function () { hold = 4; y = -1; stay += .5; };
   (function f(n) { if (me !== sc) return; var dt = Math.min(.1, (n - last) / 1000 || 0), max = w.scrollHeight - w.clientHeight; last = n;
     if (hold > 0) { hold -= dt; if (hold <= 0 && y >= max) { y = 0; w.scrollTop = 0; hold = 3; } } else { if (y < 0) y = w.scrollTop; y += v * dt; w.scrollTop = y; if (y >= max) { y = max; hold = 3; } }
     requestAnimationFrame(f); })(last);
@@ -202,7 +225,7 @@ function post(act) {
   var f = new FormData(); f.append('do', act); f.append('csrf', C.csrf);
   return fetch(location.href, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); return j; }); }, function () { throw new Error('সার্ভারে পৌঁছানো যায়নি। পাতাটা রিফ্রেশ করে দেখুন ড্র হয়েছে কি না।'); });
 }
-function ui(run) { busy = run; $('#go').hidden = run || (!!result && !C.demo); $('#again').hidden = run || !result; $('#next').hidden = run || !result || C.demo; $('#step').hidden = true; $('#skip').hidden = !run; size(); }
+function ui(run) { busy = run; $('#go').hidden = run || (!!result && !C.demo); $('#again').hidden = run || !result; $('#next').hidden = run || !result || C.demo; $('#step').hidden = $('#back').hidden = true; $('#skip').hidden = !run; size(); }
 async function play(get) {
   if (busy) return; audio(); speed = 1; reset(); ui(true);
   try { var both = await Promise.all([get(), count()]); result = both[0]; await show(result); if (!C.demo) await post('shown').then(function (x) { C.held = false; return x; }).catch(function () { return wait(2500).then(function () { return post('shown'); }); }).catch(function () { say('ফল অ্যাপে পাঠানো যায়নি। ইন্টারনেট দেখে "আবার দেখান" চাপুন, নইলে এক ঘণ্টা পর নিজে যাবে।'); }); }
@@ -210,13 +233,13 @@ async function play(get) {
   speed = 1; go = null; ui(false); wake();
 }
 $('#go').onclick = function () { play(function () { return post(C.demo ? 'demo' : 'run'); }); };
-$('#step').onclick = function () { if (go) go(); };
+$('#step').onclick = $('#back').onclick = function () { if (go) go(); };
 $('#again').onclick = function () { play(function () { return Promise.resolve(result); }); };
 $('#next').onclick = function () { var b = this; b.disabled = true; post('next').then(function (r) { // পাতা না বদলে, যাতে ফুলস্ক্রিন থেকে যায়
     b.disabled = false; history.replaceState(null, '', 'stage.php?id=' + r.id); document.title = r.title; result = null; C.held = false; C.pool = r.pool; reset(); ui(false); idle();
   }, function (e) { b.disabled = false; say(e.message); }); };
 $('#pace').onclick = function () { pace = PACE[(PACE.indexOf(pace) + 1) % PACE.length]; try { localStorage.pace = pace; } catch (e) {} paceUi(); }; paceUi();
-$('#skip').onclick = function () { speed = 6; orb.getAnimations().forEach(function (a) { a.playbackRate = 6; }); };
+$('#skip').onclick = function () { speed = B.contains('dark') && !orb.classList.contains('open') ? 60 : 6; orb.getAnimations().forEach(function (a) { a.playbackRate = 6; }); };
 $('#mute').onclick = function () { muted = !muted; if (out) out.gain.value = muted ? 0 : .5; $('#mute').setAttribute('aria-pressed', muted); $('#mute').textContent = muted ? 'শব্দ চালু' : 'শব্দ বন্ধ'; };
 $('#full').onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); };
 var qt; function wake() { B.remove('quiet'); clearTimeout(qt); qt = setTimeout(function () { if (busy) B.add('quiet'); }, 2500); } // ড্র চলার সময় বাটন ও মাউস লুকায়

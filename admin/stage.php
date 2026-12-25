@@ -81,6 +81,7 @@ try {
   <nav>
     <button id="go" class="big">ড্র শুরু করুন</button>
     <button id="step" class="big" hidden></button>
+    <button id="back" hidden>ড্রতে ফিরুন</button>
     <button id="again" hidden>আবার দেখান</button>
     <button id="next" hidden>পরের ড্র</button>
   </nav>

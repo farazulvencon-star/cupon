@@ -91,7 +91,10 @@ header{transition:transform .5s}
 #orb.veil,#orb.open{display:block}
 #orb b{position:absolute;inset:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font:600 calc(var(--u)*13)/1 Osw,sans-serif}
 #orb.veil b{color:var(--gold);background:radial-gradient(circle at 34% 26%,rgba(255,220,190,.55) 0,rgba(110,22,24,.95) 20%,#1C0709 62%,#050102 100%);box-shadow:0 0 calc(var(--u)*7) rgba(201,32,43,.75),inset 0 0 calc(var(--u)*3) rgba(255,120,70,.35);text-shadow:0 0 .35em rgba(255,150,60,.9)}
-#orb.hold b{animation:heart .52s ease-in-out infinite}@keyframes heart{0%,100%{transform:scale(1)}18%{transform:scale(1.09) rotate(-1.5deg)}36%{transform:scale(1.01)}52%{transform:scale(1.06) rotate(1.5deg)}}
+#orb.hold b{animation:heart var(--b,1s) ease-in-out infinite}@keyframes heart{0%,100%{transform:scale(1)}18%{transform:scale(1.09) rotate(-1.5deg)}36%{transform:scale(1.01)}52%{transform:scale(1.06) rotate(1.5deg)}}
+#orb.ghost b{color:rgba(255,214,140,.5);text-shadow:0 0 .25em rgba(255,170,80,.9),0 0 .1em rgba(255,214,140,.8)}
+#orb.veil:before{content:"";position:absolute;inset:-9%;border-radius:50%;background:conic-gradient(var(--gold) calc(var(--p,0)*360deg),rgba(233,190,90,.14) 0);-webkit-mask:radial-gradient(closest-side,transparent 95.5%,#000 96.5%);mask:radial-gradient(closest-side,transparent 95.5%,#000 96.5%)}
+body.flick .beam{opacity:.05!important;transition:none}body.flick #cv{opacity:.35}
 #orb.open b{color:#1A0A0B;background:radial-gradient(circle,#FFF8E8 0 56%,transparent 57%),radial-gradient(circle at 34% 26%,#fff 0,var(--c) 34%,var(--d) 100%);box-shadow:0 0 calc(var(--u)*9) rgba(255,190,90,.8);animation:birth .6s cubic-bezier(.2,1.5,.4,1)}@keyframes birth{0%{transform:scale(.55);filter:brightness(3)}100%{transform:none;filter:none}}
 #orb.open:before,#orb.open:after{content:"";position:absolute;inset:0;border-radius:50%;border:calc(var(--u)*.7) solid #FFE2A0;animation:ring .9s ease-out both}#orb.open:after{border-width:calc(var(--u)*.25);animation-duration:1.3s}@keyframes ring{to{transform:scale(3.6);opacity:0}}
 
