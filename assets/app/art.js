@@ -40,7 +40,7 @@ var BANNER_ART = {
     + bFloat(3, bCoin(142, 46, 12)) + bCoin(24, 136, 10) + bCoin(20, 122, 10) + bStar(126, 18, .9, '#FFE08A') + bStar(20, 62, .8)
 };
 var BANNER_DEFS = '<defs>' + BG('gold', '#FFE58F', '#FFC02E', '#EE9500') + BG('white', '#FFFFFF', '#FFFFFF', '#E3DCDC') + BG('dark', '#4A4444', '#2A2626', '#151313') + BG('green', '#2BA757', '#4CC777', '#167A3A', 1) + BG('red', '#D92A1C', '#F2543F', '#A81509', 1) + BG('chili', '#C93414', '#E9592F', '#94200A', 1) + BG('blue', '#1E63C4', '#4C94EE', '#143F8C', 1) + BG('oil', '#E89A00', '#FFCB3D', '#C47800', 1) + BG('note', '#E2F8E6', '#BDEBC9', '#93D6A6') + BG('parcel', '#E4B075', '#D49A5B', '#B87B3E') + '</defs>', bannerNo = 0;
-var BANNER_GO = { coupon: 'কুপন অ্যাক্টিভ করুন', draws: 'লাকি ড্র দেখুন', sellers: 'সেলার হোন', fb: 'ফেসবুক পেজ', cat: 'এখনই কিনুন', pro: 'এখনই কিনুন' };
+var BANNER_GO = { coupon: 'কুপন অ্যাক্টিভ করুন', draws: 'লাকি ড্র দেখুন', sellers: 'সেলার হোন', tutorials: 'ভিডিও দেখুন', fb: 'ফেসবুক পেজ', cat: 'এখনই কিনুন', pro: 'এখনই কিনুন' };
 function bMix(c, to, p) { return '#' + [1, 3, 5].map(function (i) { return ('0' + Math.round(parseInt(c.substr(i, 2), 16) * (1 - p) + parseInt(to.substr(i, 2), 16) * p).toString(16)).slice(-2); }).join(''); }
 // ছবি থাকলে ছবি, নইলে রঙের ওপর লেখা, বোতাম ও আঁকা ছবি। লেখার রং পেছনের রং দেখে সাদা বা কালো হয়
 function bannerHtml(b, server) {

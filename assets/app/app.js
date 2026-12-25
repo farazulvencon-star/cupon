@@ -164,7 +164,7 @@ function nav(v) { return '<nav class="nav">' + [['home', 'হোম', 'home', 1]
 function links() {
   return '<button data-go="profile">' + I.user + '<span>প্রোফাইল ও ঠিকানা</span></button>' + (on('points') || pts().total > 0 ? '<button data-go="points">' + I.star + '<span>আমার পয়েন্ট ও রেফার</span><b class="tag gold">' + bn(pts().total) + '</b></button>' : '') + (on('recharge') || rechs().length ? '<button data-go="recharge">' + I.mob + '<span>মোবাইল রিচার্জ</span></button>' : '') + (on('shop') ? '<button data-tab="orders">' + I.list + '<span>আমার অর্ডার</span></button>' : '') + '<button data-go="fav">' + I.heart + '<span>পছন্দের তালিকা</span></button>'
     + (on('coupon') || on('draw') ? '<button data-go="find">' + I.find + '<span>আমার কার্ড খুঁজুন</span></button>' : '') + (on('draw') ? '<button data-go="draws">' + I.gift + '<span>লাকি ড্র</span></button>' : '') + (on('seller') || isSeller() ? '<button data-go="sellers">' + I.shop + '<span>' + (isSeller() ? 'আমার সেলার হিসাব' : 'সেলার রেজিস্ট্রেশন') + '</span></button>' : '')
-    + (set('facebook_url') ? '<button data-act="fb">' + I.fb + '<span>ফেসবুক পেজ</span></button>' : '') + (set('whatsapp') ? '<button data-act="wa">' + I.chat + '<span>হোয়াটসঅ্যাপে লিখুন</span></button>' : '') + (set('help_text') ? '<button data-go="help">' + I.info + '<span>সাহায্য ও শর্ত</span></button>' : '') + (set('phone') ? '<button data-act="call">' + I.phone + '<span>কল করুন, ' + esc(set('phone')) + '</span></button>' : '') + '<button data-act="privacy">' + I.info + '<span>প্রাইভেসি পলিসি</span></button>';
+    + (on('tutorial') ? '<button data-go="tutorials">' + I.play + '<span>টিউটোরিয়াল</span></button>' : '') + (set('facebook_url') ? '<button data-act="fb">' + I.fb + '<span>ফেসবুক পেজ</span></button>' : '') + (set('whatsapp') ? '<button data-act="wa">' + I.chat + '<span>হোয়াটসঅ্যাপে লিখুন</span></button>' : '') + (set('help_text') ? '<button data-go="help">' + I.info + '<span>সাহায্য ও শর্ত</span></button>' : '') + (set('phone') ? '<button data-act="call">' + I.phone + '<span>কল করুন, ' + esc(set('phone')) + '</span></button>' : '') + '<button data-act="privacy">' + I.info + '<span>প্রাইভেসি পলিসি</span></button>';
 }
 function closeMenu() { var m = $('.pop'); if (m) m.remove(); return !!m; }
 function openMenu() { var m = document.createElement('div'); m.className = 'pop'; m.innerHTML = '<div class="menu popin">' + links() + '</div>'; document.body.appendChild(m); }
@@ -200,6 +200,8 @@ setInterval(function () { // হাত দিলে, মাউস রাখল�
 }, 2500);
 // ব্যানারের নিচের আইকনের সারি; প্যানেলে যা বন্ধ সেটা এখানেও থাকে না
 // অর্ডার নিচের বারেও আছে, তাই রিচার্জ চালু থাকলে সারিতে তার জায়গায় রিচার্জ বসে
+function tuts() { return D.boot.tutorials || []; }
+function video(yt, t) { return '<button class="yt" data-yt="' + esc(yt) + '" data-vt="' + esc(t) + '" aria-label="ভিডিও চালান: ' + esc(t) + '"><img src="https://i.ytimg.com/vi/' + esc(yt) + '/hqdefault.jpg" alt="" loading="lazy"><i>' + I.play + '</i></button>'; }
 function quick() {
   var l = [['go', 'cats', 'grid', 'ক্যাটাগরি', D.boot.categories.length, 'c1'], ['tab', 'coupon', 'tick', 'কুপন', on('coupon'), 'c2'], ['go', 'draws', 'cup', 'লাকি ড্র', on('draw'), 'c3'], on('recharge') ? ['go', 'recharge', 'mob', 'রিচার্জ', 1, 'c4'] : ['tab', 'orders', 'list', 'অর্ডার', on('shop'), 'c4'], ['go', 'sellers', 'shop', 'সেলার', on('seller') || isSeller(), 'c5']].filter(function (x) { return x[4]; });
   return l.length > 1 ? '<div class="quick">' + l.map(function (x) { return '<button class="' + x[5] + '" data-' + x[0] + '="' + x[1] + '"><i>' + I[x[2]] + '</i>' + x[3] + '</button>'; }).join('') + '</div>' : '';
@@ -322,6 +324,7 @@ var V = {
       + banners() + quick()
       + (myWins().some(function (d) { return Store.get('winseen', []).indexOf(d.id) < 0; }) ? '<button class="box sell won" data-go="draws">' + I.gift + '<span><b>অভিনন্দন! আপনার কার্ড জিতেছে</b><br>ফল দেখতে চাপুন</span></button>' : '')
       + (on('coupon') ? '<button class="pcard" data-go="add"><b>' + esc(set('coupon_title')) + '</b><p>' + esc(set('coupon_text')) + '</p><span class="strip">' + esc(set('coupon_btn') || 'কুপন অ্যাক্টিভ করুন') + '</span></button>' : '')
+      + (on('tutorial') ? '<button class="box sell tut" data-go="tutorials">' + I.play + '<span><b>টিউটোরিয়াল</b><br><span class="mute">' + (tuts().length ? 'অ্যাপ কীভাবে চালাবেন, ' + bn(tuts().length) + 'টি ভিডিওতে দেখুন' : 'অ্যাপ চালানোর ভিডিও শীঘ্রই আসছে') + '</span></span></button>' : '')
       + '<div class="chips">' + c.map(function (x) { return '<button data-cat="' + x.id + '"' + (S.cat === x.id ? ' class="on"' : '') + '>' + esc(x.name) + '</button>'; }).join('') + '</div><div id="list">' + cards(filtered()) + '</div>'
       + (on('seller') && !isSeller() ? '<button class="box sell" data-go="sellers">' + I.shop + '<span><b>আমাদের সেলার হোন</b><br><span class="mute">আমাদের প্রোডাক্ট ও কুপন কার্ড বিক্রি করুন</span></span></button>' : '') + '</main>' + nav('home');
   },
@@ -390,6 +393,10 @@ var V = {
       + '<button class="box sell" style="margin-top:16px" data-go="find">' + I.find + '<span><b>আমার কার্ড খুঁজুন</b><br><span class="mute">আগে অ্যাক্টিভ করা কার্ড দেখা না গেলে</span></span></button></main>';
   },
   // উইনার লিস্ট: দিন ধরে সাজানো; আগে সেদিনের লাইভ ভিডিও, তারপর সেদিনের বিজয়ী
+  tutorials: function () {
+    var l = on('tutorial') ? tuts() : [];
+    return head('টিউটোরিয়াল', 1, '') + '<main>' + (l.length ? l.map(function (x) { return '<div class="box vid tv">' + video(x.yt, x.title) + '<b>' + esc(x.title) + '</b>' + (x.about ? '<p class="mute">' + esc(x.about) + '</p>' : '') + '<button class="lnk" data-yo="' + esc(x.yt) + '">ইউটিউবে দেখুন</button></div>'; }).join('') : empty('ভিডিও শীঘ্রই আসছে', 'অ্যাপ কীভাবে চালাবেন, তার ভিডিও এখানে পাবেন।')) + '</main>';
+  },
   winners: function () {
     var mine = {}, by = {}, days = []; myCards().forEach(function (c) { mine[c.card_no] = 1; });
     var at = function (k) { if (!by[k]) { by[k] = { v: [], d: [] }; days.push(k); } return by[k]; };
@@ -400,7 +407,7 @@ var V = {
       var nv = g.v.length, fresh = Date.now() - new Date(k + 'T00:00:00+06:00') < 7 * 864e5; // ভিডিও না দেওয়া নতুন দিনেও জায়গাটা দেখা যায়
       return '<section class="raf"><header><b>' + day(k) + '</b><span>' + (n ? bn(n) + ' জন জিতেছেন' : 'ড্রয়ের ভিডিও') + '</span></header>'
         + (nv || fresh ? '<details class="old vdd" data-dt="v' + k + '"' + (S.dt['v' + k] ? ' open' : '') + '><summary><span>' + I.play + 'ড্রয়ের ভিডিও দেখুন</span></summary>' + (nv ? g.v.map(function (x) {
-        return '<div class="vid"><button class="yt" data-yt="' + esc(x.yt) + '" aria-label="ভিডিও চালান"><img src="https://i.ytimg.com/vi/' + esc(x.yt) + '/hqdefault.jpg" alt="" loading="lazy"><i>' + I.play + '</i></button><p class="row"><span>' + esc(x.title || 'ড্রয়ের লাইভ') + '</span><button class="lnk" data-yo="' + esc(x.yt) + '">ইউটিউবে দেখুন</button></p></div>'; }).join('') : '<p class="soon1">এই দিনের ভিডিও শীঘ্রই আসছে</p>') + '</details>' : '')
+        return '<div class="vid">' + video(x.yt, x.title || 'ড্রয়ের লাইভ') + '<p class="row"><span>' + esc(x.title || 'ড্রয়ের লাইভ') + '</span><button class="lnk" data-yo="' + esc(x.yt) + '">ইউটিউবে দেখুন</button></p></div>'; }).join('') : '<p class="soon1">এই দিনের ভিডিও শীঘ্রই আসছে</p>') + '</details>' : '')
         + g.d.map(function (d) {
           var a = d.winners.slice().sort(function (x, y) { return (mine[y.card_no] || 0) - (mine[x.card_no] || 0) || y.matches - x.matches; }), more = a.slice(10);
           return '<div class="wins"><p class="mute">' + esc(d.name) + ', ড্র ' + bn(d.no) + '-এর নম্বর</p>' + balls(d.winning_no) + a.slice(0, 10).map(row).join('') + '</div>' + (more.length ? '<details class="old"><summary>আরও ' + bn(more.length) + ' জন দেখুন</summary><div class="wins">' + more.map(row).join('') + '</div></details>' : ''); }).join('') + '</section>'; };
@@ -580,9 +587,10 @@ document.addEventListener('click', function (e) {
   else if (d.inc || d.dec) { var k = change(d.inc || d.dec, d.inc ? 1 : -1); keep(); render(); if (!k) toast('স্টকে আর নেই'); }
   else if (d.fav) { var i = S.fav.indexOf(+d.fav); if (i < 0) S.fav.push(+d.fav); else S.fav.splice(i, 1); Store.set('fav', S.fav); render(); toast(i < 0 ? 'পছন্দের তালিকায় যোগ হয়েছে' : 'তালিকা থেকে সরানো হয়েছে'); }
   else if (d.op !== undefined) { keep(); S.op = d.op; render(); }
-  else if (d.yt) {
-    var fr = document.createElement('iframe'); fr.src = 'https://www.youtube-nocookie.com/embed/' + d.yt + '?autoplay=1&playsinline=1&rel=0'; fr.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; fr.allowFullscreen = true; fr.title = 'ড্রয়ের ভিডিও'; fr.referrerPolicy = 'strict-origin-when-cross-origin';
-    var bx = document.createElement('div'); bx.className = 'yt'; bx.appendChild(fr); b.replaceWith(bx);
+  else if (d.yt) { // একসঙ্গে একটাই ভিডিও চলে
+    Array.prototype.forEach.call(document.querySelectorAll('.yt iframe'), function (f) { var o = f.parentNode; if (o.was) o.replaceWith(o.was); });
+    var fr = document.createElement('iframe'); fr.src = 'https://www.youtube-nocookie.com/embed/' + d.yt + '?autoplay=1&playsinline=1&rel=0'; fr.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; fr.allowFullscreen = true; fr.title = d.vt || 'ভিডিও'; fr.referrerPolicy = 'strict-origin-when-cross-origin';
+    var bx = document.createElement('div'); bx.className = 'yt'; bx.appendChild(fr); bx.was = b; b.replaceWith(bx);
   }
   else if (d.yo) openUrl('https://www.youtube.com/watch?v=' + d.yo);
   else if (d.copy) copy(d.copy, d.m);

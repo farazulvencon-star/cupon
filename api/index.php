@@ -36,7 +36,7 @@ function boot(): array {
   $s = settings();
   $rev = rev(); // আগে নেওয়া, যাতে মাঝপথে বদলালে অ্যাপ আবার আনে
   return [
-    'rev' => $rev, 'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','on_recharge','bkash_number','bkash_how','recharge_note','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners','google_id'])),
+    'rev' => $rev, 'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','on_recharge','on_tutorial','bkash_number','bkash_how','recharge_note','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners','google_id'])),
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
     'banners' => rows('SELECT title,sub,color,art,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock','points','ref_points']),
@@ -44,6 +44,7 @@ function boot(): array {
     'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => shown(ints($r, ['matches']), false), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
     'op_logos' => (object)array_filter(array_combine(array_keys(OPERATORS), array_map(fn($k) => $s['op_' . $k] ?? '', array_keys(OPERATORS)))),
     'offers' => recharge_on() ? array_map(fn($r) => ints($r, ['id','price','points']), rows('SELECT id,title,operator,details,price,points FROM recharge_offers WHERE active=1 ORDER BY sort,price,id')) : [],
+    'tutorials' => $s['on_tutorial'] === '1' ? rows('SELECT id,yt,title,about FROM tutorials WHERE active=1 ORDER BY sort,id LIMIT 100') : [],
     'lives' => $s['on_draw'] === '1' ? rows('SELECT day,yt,title FROM lives ORDER BY day DESC,id DESC LIMIT 60') : [],
     'draws' => $l = draws(),
     'plans' => plans($l),
