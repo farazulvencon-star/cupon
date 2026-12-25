@@ -84,8 +84,8 @@ try {
     <button id="again" hidden>আবার দেখান</button>
     <button id="next" hidden>পরের ড্র</button>
   </nav>
-  <p class="keys"><kbd>Space</kbd> শুরু ও পরের নম্বর <kbd>N</kbd> পরের ড্র <kbd>F</kbd> ফুলস্ক্রিন <kbd>M</kbd> শব্দ <kbd>S</kbd> দ্রুত</p>
+  <p class="keys"><kbd>Space</kbd> শুরু ও পরের নম্বর <kbd>N</kbd> পরের ড্র <kbd>F</kbd> ফুলস্ক্রিন <kbd>M</kbd> শব্দ <kbd>S</kbd> দ্রুত <kbd>T</kbd> সময়</p>
 </main>
-<div class="tools"><button id="skip" hidden>দ্রুত</button><button id="mute" aria-pressed="false">শব্দ বন্ধ</button><button id="full">ফুলস্ক্রিন</button><a href="./?p=draws">প্যানেল</a></div>
+<div class="tools"><button id="skip" hidden>দ্রুত</button><button id="pace"></button><button id="mute" aria-pressed="false">শব্দ বন্ধ</button><button id="full">ফুলস্ক্রিন</button><a href="./?p=draws">প্যানেল</a></div>
 </body>
 </html>

@@ -94,7 +94,7 @@ function drop(i, d) {
   return new Promise(function (ok) {
     var b = slots[i].getBoundingClientRect(), best = 0; balls.forEach(function (p, k) { if (p.y > balls[best].y) best = k; }); if (balls.length) balls.splice(best, 1);
     tone(320, 0, .22, .3, 'sine', 900);
-    fly = { d: d, p: 0, len: i === 9 ? 1.25 : .85, x0: M.x, y0: M.y + M.r * 1.12, x1: b.left + b.width / 2, y1: b.top + b.height / 2, s1: b.width / 2 / sprR, done: function () {
+    fly = { d: d, p: 0, len: i === 9 ? 2.2 : 1.6, x0: M.x, y0: M.y + M.r * 1.12, x1: b.left + b.width / 2, y1: b.top + b.height / 2, s1: b.width / 2 / sprR, done: function () {
       var s = slots[i]; s.className = 'on'; s.style.setProperty('--c', COL[d][0]); s.style.setProperty('--d', COL[d][1]); s.appendChild(el('span', '', d)); hit(0, .5, 700); tone(440 * Math.pow(2, i / 12), .02, .5, .32); ok();
     } };
   });
@@ -102,6 +102,9 @@ function drop(i, d) {
 async function count() { for (var k = 3; k; k--) { var c = $('#count'); c.className = ''; c.textContent = bn(k); void c.offsetWidth; c.className = 'go'; tone(k > 1 ? 440 : 660, 0, .3, .35); await wait(900); } $('#count').textContent = ''; }
 // এক চাপে একটা নম্বর; প্রতিটার পর কারা টিকে আছে সেই তালিকা
 var go = null;
+// প্রতিটা নম্বরের আগে মেশিন কত সেকেন্ড ঘুরবে; শেষ তিনটায় একটু বেশি। এই কম্পিউটারে মনে থাকে
+var PACE = [3, 5, 8, 12], pace = 5; try { pace = PACE.indexOf(+localStorage.pace) < 0 ? 5 : +localStorage.pace; } catch (e) {}
+function paceUi() { $('#pace').textContent = 'সময়: ' + bn(pace) + ' সেকেন্ড'; }
 function press1(label, hint) {
   return new Promise(function (ok) {
     var b = $('#step'); b.textContent = label; b.hidden = false; $('#skip').hidden = true; say(B.contains('fs') ? '' : hint || ''); size(); wake(); var v = $('#live'); if (v.scrollHeight > v.clientHeight + 1) refit();
@@ -112,7 +115,7 @@ async function show(r) {
   var st = r.steps && r.steps.length === 11 ? r.steps : null; B.add('hot'); if (st) { B.add('list'); board(r, 0); } size();
   for (var i = 0; i < 10; i++) {
     if (i) await press1('পরের নম্বর (' + bn(i + 1) + '/১০)', bn(i) + 'টি নম্বর উঠেছে');
-    power = 1; mixing(true); slots[i].className = 'next'; say(NTH[i] + ' সংখ্যা'); var t = i === 0 ? 2200 : i < 7 ? 1500 : i === 7 ? 2000 : i === 8 ? 2600 : 3800; if (i > 6) roll(t / 1000); await wait(t); await drop(i, +r.number[i]); power = .16; mixing(false);
+    power = 1; mixing(true); slots[i].className = 'next'; say(NTH[i] + ' সংখ্যা'); var t = (pace + Math.max(0, i - 6)) * 1000; if (i > 6) roll(t / 1000); await wait(t); await drop(i, +r.number[i]); power = .16; mixing(false);
     if (st) { await wait(450); await out1(r, i + 1); board(r, i + 1); }
   }
   await press1('ফলাফল দেখুন', 'ড্র নম্বর সম্পূর্ণ'); B.remove('list'); B.add('done'); size(); await winners(r);
@@ -174,6 +177,7 @@ $('#again').onclick = function () { play(function () { return Promise.resolve(re
 $('#next').onclick = function () { var b = this; b.disabled = true; post('next').then(function (r) { // পাতা না বদলে, যাতে ফুলস্ক্রিন থেকে যায়
     b.disabled = false; history.replaceState(null, '', 'stage.php?id=' + r.id); document.title = r.title; result = null; C.held = false; C.pool = r.pool; reset(); ui(false); idle();
   }, function (e) { b.disabled = false; say(e.message); }); };
+$('#pace').onclick = function () { pace = PACE[(PACE.indexOf(pace) + 1) % PACE.length]; try { localStorage.pace = pace; } catch (e) {} paceUi(); }; paceUi();
 $('#skip').onclick = function () { speed = 6; };
 $('#mute').onclick = function () { muted = !muted; if (out) out.gain.value = muted ? 0 : .5; $('#mute').setAttribute('aria-pressed', muted); $('#mute').textContent = muted ? 'শব্দ চালু' : 'শব্দ বন্ধ'; };
 $('#full').onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); };
@@ -191,7 +195,7 @@ function main() { if (go) return go(); if (busy) return; if (result && !C.demo) 
 document.addEventListener('keydown', function (e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return; var k = e.key.toLowerCase(), enter = k === ' ' || k === 'enter';
   if (enter && !B.contains('fs') && document.activeElement.closest('.tools')) return; // নিচের ছোট বাটন ট্যাব দিয়ে ধরা থাকলে সেটাই চলবে
-  var act = enter ? main : { n: function () { press('#next'); }, f: function () { press('#full'); }, m: function () { press('#mute'); }, s: function () { press('#skip'); } }[k];
+  var act = enter ? main : { n: function () { press('#next'); }, f: function () { press('#full'); }, m: function () { press('#mute'); }, s: function () { press('#skip'); }, t: function () { press('#pace'); if (B.contains('fs')) { say('প্রতি নম্বরে ' + bn(pace) + ' সেকেন্ড'); setTimeout(function () { if (/সেকেন্ড$/.test($('#say').textContent)) say(''); }, 1500); } } }[k];
   if (act) { e.preventDefault(); if (!e.repeat) act(); }
 });
 document.addEventListener('keyup', function (e) { if (e.key === ' ' && !document.activeElement.closest('.tools')) e.preventDefault(); });
