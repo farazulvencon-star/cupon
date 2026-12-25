@@ -4,7 +4,7 @@ var calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 function bn(n) { return String(n).replace(/\d/g, function (d) { return '০১২৩৪৫৬৭৮৯'[d]; }); }
 function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; }
 var COL = [['#F0483E', '#7A0B0B'], ['#5A4C50', '#150D0F'], ['#F3C65A', '#8A5A0C'], ['#C9202B', '#4E0508'], ['#7C6A6E', '#1E1416'], ['#FF6A4D', '#8E1A0E'], ['#E0A93A', '#6E4306'], ['#A5151F', '#38040A'], ['#4A3D41', '#0E0809'], ['#F7D98B', '#9A6B17']];
-var CONF = ['#F3C65A', '#C9202B', '#FFF3D6', '#FF6A4D', '#E0A93A'];
+var CONF = ['#F2B632', '#C9202B', '#1C0D0E', '#FF6A4D', '#A30F0F'];
 var speed = 1, busy = false, result = C.result;
 function wait(ms) { return new Promise(function (r) { var left = ms, last = performance.now(); (function f() { var n = performance.now(); left -= (n - last) * speed; last = n; if (left <= 0) r(); else setTimeout(f, 30); })(); }); }
 
@@ -37,7 +37,7 @@ function drone(on, sec) { // শুধু নম্বর ওঠার সময
 function fanfare(big) { [[523, 0], [659, .14], [784, .28], [1047, .42], [784, .62], [1047, .76]].forEach(function (n) { tone(n[0], n[1], n[1] > .7 ? 1.2 : .3, .34, 'sawtooth'); tone(n[0] / 2, n[1], .35, .2); }); if (big) for (var i = 0; i < 14; i++) tone(1200 + Math.random() * 1600, .9 + i * .09, .3, .1, 'sine'); }
 
 /* ---------- বলের মেশিন ---------- */
-var cv = $('#cv'), g = cv.getContext('2d'), W, H, dpr, M = { x: 0, y: 0, r: 100, a: 1 }, balls = [], N = 42, power = .16, ember = [], conf = [], spr = [], sprR = 0;
+var cv = $('#cv'), g = cv.getContext('2d'), W, H, dpr, M = { x: 0, y: 0, r: 100, a: 1 }, balls = [], N = 46, power = .16, ember = [], conf = [], spr = [], sprR = 0;
 function sprite(d) {
   var r = sprR, c = document.createElement('canvas'), s = Math.ceil(r * 2 * dpr) + 4; c.width = c.height = s; var k = c.getContext('2d'); k.scale(dpr, dpr); k.translate(s / dpr / 2, s / dpr / 2);
   var q = k.createRadialGradient(-r * .34, -r * .42, r * .08, 0, 0, r); q.addColorStop(0, '#fff'); q.addColorStop(.32, COL[d][0]); q.addColorStop(1, COL[d][1]); k.fillStyle = q; k.beginPath(); k.arc(0, 0, r, 0, 7); k.fill();
@@ -50,19 +50,20 @@ function size() {
   sprR = M.r * .118; for (var i = 0; i < 10; i++) spr[i] = sprite(i);
   balls.forEach(function (p) { p.x *= M.r / old; p.y *= M.r / old; });
 }
-function fill() { balls = []; for (var i = 0; i < N; i++) { var a = Math.random() * 6.28, q = Math.random() * .7 * M.r; balls.push({ x: Math.cos(a) * q, y: Math.sin(a) * q, vx: 0, vy: 0, d: i % 10, t: Math.random() * 6.28, w: 0 }); } }
+function fill() { balls = []; for (var i = 0; i < N; i++) { var a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * .86 * M.r; balls.push({ x: Math.cos(a) * q, y: Math.sin(a) * q, vx: 0, vy: 0, d: i % 10, t: 0, a: Math.random() * 6.28, w: Math.random() * 6.28 }); } }
+// বলগুলো কাচের ভেতর যে যার মতো এদিক-ওদিক ভাসে; একসঙ্গে চাকার মতো ঘোরা বা নিচে জমা হওয়া নেই, তাই কাচ সবসময় ভরা
 function step(dt) {
-  var R = M.r, r = sprR, i, j, p, q, G = R * 5.5;
+  var R = M.r, r = sprR, i, j, p, q, V = R * (power > .5 ? 2.5 : .4), L = 0, I = 1, mx = 0, my = 0, n = balls.length || 1;
   for (i = 0; i < balls.length; i++) {
-    p = balls[i]; p.vy += G * dt;
-    // নিচ থেকে হাওয়া: মাঝখানে ওপরে ঠেলে, পাশে ঘোরায়
-    var lift = Math.max(0, 1 - Math.abs(p.x) / (R * .55)) * Math.max(0, .35 + p.y / R);
-    p.vy -= G * lift * (power > .5 ? 6.5 : 2.1) * dt * (.6 + Math.random() * .8);
-    p.vx += (Math.random() - .5) * R * 60 * power * dt - p.y * 5 * power * dt;
-    var v = Math.hypot(p.vx, p.vy), mx = R * (power > .5 ? 5.2 : 2); if (v > mx) { p.vx *= mx / v; p.vy *= mx / v; }
-    p.x += p.vx * dt; p.y += p.vy * dt; p.t += p.w * dt;
+    p = balls[i]; p.a += (Math.random() - .5) * 14 * Math.sqrt(dt); if (Math.random() < dt * 1.3) p.a = Math.random() * 6.28;
+    var k = Math.min(1, dt * 4); p.vx += (Math.cos(p.a) * V - p.vx) * k; p.vy += (Math.sin(p.a) * V - p.vy) * k;
+    L += p.x * p.vy - p.y * p.vx; I += p.x * p.x + p.y * p.y; mx += p.vx / n; my += p.vy / n;
+  }
+  L /= I; // সবার মিলিত ঘূর্ণন আর একদিকে সরা বাদ
+  for (i = 0; i < balls.length; i++) {
+    p = balls[i]; p.vx += L * p.y - mx; p.vy -= L * p.x + my; p.x += p.vx * dt; p.y += p.vy * dt; p.w += dt * (power > .5 ? 5 : 1.2); p.t = Math.sin(p.w) * .45;
     var d = Math.hypot(p.x, p.y), lim = R - r - 3;
-    if (d > lim) { var nx = p.x / d, ny = p.y / d, vn = p.vx * nx + p.vy * ny; p.x = nx * lim; p.y = ny * lim; if (vn > 0) { p.vx -= 1.72 * vn * nx; p.vy -= 1.72 * vn * ny; } p.w = (p.vx * -ny + p.vy * nx) / r * .5; }
+    if (d > lim) { var nx = p.x / d, ny = p.y / d, vn = p.vx * nx + p.vy * ny; p.x = nx * lim; p.y = ny * lim; if (vn > 0) { p.vx -= 1.8 * vn * nx; p.vy -= 1.8 * vn * ny; } p.a = Math.atan2(-ny, -nx) + (Math.random() - .5) * 2.4; }
   }
   for (i = 0; i < balls.length; i++) for (j = i + 1; j < balls.length; j++) {
     p = balls[i]; q = balls[j]; var dx = q.x - p.x, dy = q.y - p.y, dd = dx * dx + dy * dy;
@@ -73,13 +74,13 @@ function ball(d, x, y, t, s) { g.save(); g.translate(x, y); g.rotate(t); var k =
 function machine() {
   var x = M.x, y = M.y, R = M.r; g.save(); g.globalAlpha = M.a;
   // পায়া
-  g.fillStyle = '#120809'; g.beginPath(); g.moveTo(x - R * .5, y + R * .8); g.lineTo(x + R * .5, y + R * .8); g.lineTo(x + R * .68, y + R * 1.34); g.lineTo(x - R * .68, y + R * 1.34); g.fill();
-  g.fillStyle = '#E9BE5A'; g.fillRect(x - R * .74, y + R * 1.32, R * 1.48, R * .07); g.fillStyle = '#1E0C0E'; g.beginPath(); g.arc(x, y + R * 1.12, R * .16, 0, 7); g.fill(); g.lineWidth = R * .025; g.strokeStyle = '#E9BE5A'; g.stroke();
+  g.fillStyle = '#A30F0F'; g.beginPath(); g.moveTo(x - R * .5, y + R * .8); g.lineTo(x + R * .5, y + R * .8); g.lineTo(x + R * .68, y + R * 1.34); g.lineTo(x - R * .68, y + R * 1.34); g.fill();
+  g.fillStyle = '#1C0D0E'; g.fillRect(x - R * .74, y + R * 1.32, R * 1.48, R * .07); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y + R * 1.12, R * .16, 0, 7); g.fill(); g.lineWidth = R * .025; g.strokeStyle = '#1C0D0E'; g.stroke();
   // কাচ
-  g.fillStyle = 'rgba(16,5,7,.72)'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
   balls.forEach(function (p) { ball(p.d, x + p.x, y + p.y, p.t); });
-  var q = g.createRadialGradient(x - R * .35, y - R * .45, R * .05, x, y, R); q.addColorStop(0, 'rgba(255,255,255,.34)'); q.addColorStop(.35, 'rgba(255,255,255,.05)'); q.addColorStop(.85, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(255,196,120,.38)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
-  g.lineWidth = R * .035; g.strokeStyle = '#E9BE5A'; g.stroke(); g.lineWidth = R * .035; g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(x, y, R * .87, 3.6, 4.3); g.stroke();
+  var q = g.createRadialGradient(x - R * .35, y - R * .45, R * .05, x, y, R); q.addColorStop(0, 'rgba(255,255,255,.34)'); q.addColorStop(.35, 'rgba(255,255,255,.05)'); q.addColorStop(.85, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(163,15,15,.2)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
+  g.lineWidth = R * .035; g.strokeStyle = '#A30F0F'; g.stroke(); g.lineWidth = R * .035; g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(x, y, R * .87, 3.6, 4.3); g.stroke();
   g.restore();
 }
 function burst(n) { if (calm) n = 24; for (var i = 0; i < n; i++) { var L = i % 2; conf.push({ x: L ? W + 10 : -10, y: H * .72, vx: (L ? -1 : 1) * (.25 + Math.random() * .85) * W * .8, vy: -(.7 + Math.random() * .75) * H * 1.15, c: CONF[i % 5], s: 6 + Math.random() * 9, a: Math.random() * 6, w: (Math.random() - .5) * 14, l: 0 }); } }
@@ -90,7 +91,7 @@ function frame(n) {
   if (M.a > 0) { if (!calm || !last) { step(dt / 2); step(dt / 2); } machine(); }
   // উড়ন্ত আগুনের কণা
   if (!calm) { if (ember.length < 46) ember.push({ x: Math.random() * W, y: H + 8, v: .04 + Math.random() * .07, s: .8 + Math.random() * 1.9, p: Math.random() * 6 });
-    for (var j = ember.length - 1; j >= 0; j--) { var m = ember[j]; m.y -= m.v * H * dt; m.x += Math.sin(n / 1400 + m.p) * 12 * dt; if (m.y < -8) { ember.splice(j, 1); continue; } g.globalAlpha = Math.max(0, Math.min(1, m.y / H)) * (.35 + .3 * Math.sin(n / 300 + m.p)); g.fillStyle = '#FF9A4A'; g.beginPath(); g.arc(m.x, m.y, m.s, 0, 7); g.fill(); } g.globalAlpha = 1; }
+    for (var j = ember.length - 1; j >= 0; j--) { var m = ember[j]; m.y -= m.v * H * dt; m.x += Math.sin(n / 1400 + m.p) * 12 * dt; if (m.y < -8) { ember.splice(j, 1); continue; } g.globalAlpha = Math.max(0, Math.min(1, m.y / H)) * (.35 + .3 * Math.sin(n / 300 + m.p)); g.fillStyle = '#C9202B'; g.beginPath(); g.arc(m.x, m.y, m.s, 0, 7); g.fill(); } g.globalAlpha = 1; }
   for (var i = conf.length - 1; i >= 0; i--) { var c = conf[i]; c.l += dt; c.vy += H * 1.15 * dt; c.vx *= 1 - 1.1 * dt; if (c.vy > H * .26) c.vy = H * .26; c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.w * dt; if (c.y > H + 20) { conf.splice(i, 1); continue; } g.save(); g.translate(c.x, c.y); g.rotate(c.a); g.scale(1, Math.cos(c.a * 2.3)); g.fillStyle = c.c; g.fillRect(-c.s / 2, -c.s / 3, c.s, c.s * .66); g.restore(); }
   requestAnimationFrame(frame);
 }
@@ -99,31 +100,32 @@ function frame(n) {
 var slots = [].slice.call(document.querySelectorAll('#slots i')), say = function (t) { $('#say').textContent = t; };
 var NTH = ['প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ', 'পঞ্চম', 'ষষ্ঠ', 'সপ্তম', 'অষ্টম', 'নবম', 'শেষ'];
 function reset() { slots.forEach(function (s) { s.className = ''; s.textContent = ''; }); $('#win').textContent = ''; $('#win').className = ''; $('#live').textContent = ''; B.remove('done', 'hot', 'list', 'dark', 'focus'); $('#orb').className = ''; halt(); conf = []; if (balls.length < N) fill(); say(''); }
-// বলটা প্রথমে "?" হয়ে মাঝখানে আসে, থামে, তারপর ফেটে নম্বর বেরোয় এবং নিজের ঘরে যায়
+// "?" বলের জায়গা: চওড়া পর্দায় মেশিনের ডানে, খাড়া পর্দায় নিচে, যাতে কাচ ঢাকা না পড়ে
+function side() { var o = (orb.offsetWidth || 200) / 2; return W > H ? [Math.max(W * .77, M.x + M.r + o * 1.35), Math.max(M.y, o * 1.25 + 8)] : [W / 2, Math.min(H - o * 1.2, M.y + M.r * 1.4 + o * 1.15)]; }
+// বলটা প্রথমে "?" হয়ে পাশে আসে, থামে, তারপর ফেটে নম্বর বেরোয় এবং নিজের ঘরে যায়
 var orb = $('#orb'), at0;
 function move(x, y, k, ms, ease) { var to = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%) scale(' + k + ')', a = orb.animate([{ transform: at0 || to }, { transform: to }], { duration: ms, easing: ease || 'ease', fill: 'forwards' }); a.playbackRate = speed; at0 = to; return wait(ms); }
 // এক নম্বরের পুরো অপেক্ষা: প্রথমে মেশিন ঘোরে, তারপর "?" বল মাঝখানে এসে কাঁপতে থাকে
 async function suspense(i, sec, first) {
   var t = 0, last = performance.now(), nb = 0, ne = 4, ng = 0, out1 = false, quiet = false, cap = -1, p, face = orb.firstElementChild;
-  var C2 = [[0, first], [.18, 'মেশিন ঘুরছে…'], [.36, 'কার কার্ডে আছে এই সংখ্যা?'], [.52, 'একটা বল বেরিয়ে আসছে…'], [.7, 'এটা কত হতে পারে?'], [.9, 'এবার…']];
+  var C2 = [[0, first], [.18, 'নম্বরগুলো ছুটছে…'], [.36, 'কার কার্ডে আছে এই সংখ্যা?'], [.52, 'একটা বল বেরিয়ে আসছে…'], [.7, 'এটা কত হতে পারে?'], [.9, 'এবার…']];
   drone(true, sec); mixing(true); power = .8;
   while (t < sec) {
     await new Promise(function (r) { setTimeout(r, 40); }); var n = performance.now(); t += (n - last) / 1000 * speed; last = n; p = Math.min(1, t / sec);
     for (var c = C2.length - 1; c > cap; c--) if (p >= C2[c][0]) { cap = c; say(C2[c][1]); break; }
     if (!out1 && p >= .52) {
-      out1 = true; power = .16; mixing(false); B.add('focus');
-      var best = 0; balls.forEach(function (b, k) { if (b.y > balls[best].y) best = k; }); if (balls.length) balls.splice(best, 1);
+      out1 = true; B.add('focus');
       face.textContent = '?'; orb.className = 'veil hold'; orb.getAnimations().forEach(function (a) { a.cancel(); }); if (speed === 1) tone(160, 0, 1.6, .22, 'sine', 520);
-      at0 = 'translate(' + M.x + 'px,' + (M.y + M.r * 1.12) + 'px) translate(-50%,-50%) scale(' + M.r * .24 / (orb.offsetWidth || 200) + ')'; move(W / 2, H * .44, 1, 2200, 'cubic-bezier(.3,.1,.2,1)');
+      at0 = 'translate(' + M.x + 'px,' + (M.y + M.r * 1.12) + 'px) translate(-50%,-50%) scale(' + M.r * .24 / (orb.offsetWidth || 200) + ')'; var q = side(); move(q[0], q[1], 1, 2200, 'cubic-bezier(.3,.1,.2,1)');
     }
     if (out1) { orb.style.setProperty('--p', Math.min(1, (p - .52) / .47)); if (p > .7 && t >= ng) { orb.classList.add('ghost'); face.textContent = Math.random() * 10 | 0; ng = t + .12 + .3 * (p - .7) / .3; } }
     else if (!calm && Math.random() < .012) { B.add('flick'); setTimeout(function () { B.remove('flick'); }, 90 + Math.random() * 160); }
     if (speed > 1) continue;
-    if (sec - t < 1.4) { if (!quiet) { quiet = true; drone(false); } continue; } // ফাটার ঠিক আগে এক মুহূর্ত নীরবতা
+    if (sec - t < 1.4) { if (!quiet) { quiet = true; drone(false); mixing(false); } continue; } // ফাটার ঠিক আগে এক মুহূর্ত নীরবতা
     if (t >= nb) { beat(0, .28 + .5 * p); nb = t + 1.35 - .85 * p; orb.style.setProperty('--b', (1.2 - .7 * p) + 's'); }
     if (t >= ne) { eerie(.05 + .06 * p); ne = t + 4 + Math.random() * 4; }
   }
-  drone(false); speed = 1; orb.getAnimations().forEach(function (a) { a.finish(); });
+  drone(false); mixing(false); power = .16; speed = 1; orb.getAnimations().forEach(function (a) { a.finish(); });
 }
 async function drop(i, d) {
   var o = orb.offsetWidth || 200, b = slots[i].getBoundingClientRect(), face = orb.firstElementChild;
@@ -135,7 +137,7 @@ async function count() { for (var k = 3; k; k--) { var c = $('#count'); c.classN
 // এক চাপে একটা নম্বর; প্রতিটার পর কারা টিকে আছে সেই তালিকা
 var go = null;
 // চাপ দেওয়ার পর একটা নম্বর বেরোতে কত সেকেন্ড লাগবে। এই কম্পিউটারে মনে থাকে
-var PACE = [15, 30, 60, 90], pace = 60; try { pace = PACE.indexOf(+localStorage.pace) < 0 ? 60 : +localStorage.pace; } catch (e) {}
+var PACE = [15, 30, 45, 60], pace = 30; try { pace = PACE.indexOf(+localStorage.pace2) < 0 ? 30 : +localStorage.pace2; } catch (e) {}
 function paceUi() { $('#pace').textContent = 'সময়: ' + bn(pace) + ' সেকেন্ড'; }
 function press1(label, hint) {
   return new Promise(function (ok) {
@@ -238,7 +240,7 @@ $('#again').onclick = function () { play(function () { return Promise.resolve(re
 $('#next').onclick = function () { var b = this; b.disabled = true; post('next').then(function (r) { // পাতা না বদলে, যাতে ফুলস্ক্রিন থেকে যায়
     b.disabled = false; history.replaceState(null, '', 'stage.php?id=' + r.id); document.title = r.title; result = null; C.held = false; C.pool = r.pool; reset(); ui(false); idle();
   }, function (e) { b.disabled = false; say(e.message); }); };
-$('#pace').onclick = function () { pace = PACE[(PACE.indexOf(pace) + 1) % PACE.length]; try { localStorage.pace = pace; } catch (e) {} paceUi(); }; paceUi();
+$('#pace').onclick = function () { pace = PACE[(PACE.indexOf(pace) + 1) % PACE.length]; try { localStorage.pace2 = pace; } catch (e) {} paceUi(); }; paceUi();
 $('#skip').onclick = function () { speed = B.contains('dark') && !orb.classList.contains('open') ? 60 : 6; orb.getAnimations().forEach(function (a) { a.playbackRate = 6; }); };
 $('#mute').onclick = function () { muted = !muted; if (out) out.gain.value = muted ? 0 : .5; $('#mute').setAttribute('aria-pressed', muted); $('#mute').textContent = muted ? 'শব্দ চালু' : 'শব্দ বন্ধ'; };
 $('#full').onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); };
