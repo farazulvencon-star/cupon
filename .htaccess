@@ -2,7 +2,7 @@ Options -Indexes
 DirectoryIndex index.html index.php
 <IfModule mod_rewrite.c>
 RewriteEngine On
-RewriteRule ^(inc|database|\.git)(/|$) - [F,L]
+RewriteRule ^(inc|database|android|\.git|\.github)(/|$) - [F,L]
 RewriteRule ^(config\.sample\.php|README\.md|\.gitignore)$ - [F,L]
 RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP:X-Forwarded-Proto} !=https

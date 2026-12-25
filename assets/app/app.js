@@ -77,7 +77,7 @@ function refUrl(id) { return (SERVER || location.origin + location.pathname) + '
 function share(id) {
   if (!D.me.user || !D.me.user.ref) { toast('রেফার লিংক পেতে অ্যাকাউন্ট খুলুন'); S.mode = 'register'; go('plogin'); return; }
   var u = refUrl(id), t = id ? prod(id).name : set('shop_name');
-  if (window.Native && Native.share) Native.share(t + '\n' + u); else if (navigator.share) navigator.share({ title: t, text: t, url: u }).catch(function () {}); else copy(u, 'লিংক কপি হয়েছে');
+  if (SHELL) shell('share', { text: t + '\n' + u }); else if (navigator.share) navigator.share({ title: t, text: t, url: u }).catch(function () {}); else copy(u, 'লিংক কপি হয়েছে');
 }
 function offers() { return D.boot.offers || []; }
 function rechs() { return D.me.recharges || []; }
@@ -102,7 +102,7 @@ function change(id, n) {
   if (v <= 0) delete S.cart[id]; else S.cart[id] = v;
   Store.set('cart', S.cart); return !hit;
 }
-var NEED = { plogin: 1, sellers: 1, sellerform: 1, ledger: 1, profile: 1 }; // শুধু এগুলোতে লগইন লাগে
+var NEED = { plogin: 1, sellers: 1, sellerform: 1, ledger: 1, profile: 1, delme: 1 }; // শুধু এগুলোতে লগইন লাগে
 
 /* চলাচল */
 function cur() { return S.stack[S.stack.length - 1]; }
@@ -110,8 +110,8 @@ function keep() { var m = $('main'); if (m) cur().y = m.scrollTop; }
 function clear() { var t = $('.toast'); if (t) t.remove(); }
 function go(v, a) { clear(); keep(); if (v === 'product') { S.pq = 1; S.pic = 0; } if (v === 'draws' || v === 'winners') { S.pzAt = 0; S.dt = {}; } S.stack.push({ v: v, a: a }); render(); refresh(); if (v === 'draws' || v === 'winners') live2(); }
 function tab(v) { clear(); S.stack = v === 'home' ? [{ v: 'home' }] : [{ v: 'home' }, { v: v }]; render(); refresh(); }
-function back() { clear(); if (closeMenu()) return; if (S.stack.length > 1) { S.stack.pop(); render(); } else if (window.Native) Native.exit(); }
-window.appBack = back;
+function back() { clear(); if (closeMenu()) return true; if (S.stack.length > 1) { S.stack.pop(); render(); } else return false; return true; }
+window.appBack = back; // অ্যান্ড্রয়েডের ব্যাক বাটন এটা ডাকে; false পেলে অ্যাপ বন্ধ হয়
 var tt; function toast(m) { clear(); var e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = m; document.body.appendChild(e); clearTimeout(tt); tt = setTimeout(function () { e.remove(); }, 2600); }
 /* নিজে নিজে আপডেট: প্যানেলে কিছু বদলালে খোলা পাতাতেই চলে আসে, রিফ্রেশ লাগে না */
 // কেউ লিখতে থাকলে, মেনু খোলা থাকলে বা ভিডিও চললে পাতা নড়ে না; সেটা শেষ হলে পরের বারে বদলায়
@@ -140,7 +140,7 @@ function refresh() {
 }
 // অ্যাপের কোড বদলালে সুবিধামতো সময়ে নিজে নতুন করে খোলে, আগের পাতাতেই থাকে
 function hop() {
-  var form = { checkout: 1, rbuy: 1, add: 1, find: 1, profile: 1, sellerform: 1, plogin: 1, unique: 1, done: 1 };
+  var form = { checkout: 1, rbuy: 1, add: 1, find: 1, profile: 1, delme: 1, sellerform: 1, plogin: 1, unique: 1, done: 1 };
   if (SERVER || !calm() || form[cur().v] || (NEED[cur().v] && !D.token)) return;
   try { if (Date.now() - (+sessionStorage.getItem('hop') || 0) < 120000) return; sessionStorage.setItem('hop', Date.now()); keep(); sessionStorage.setItem('stack', JSON.stringify(S.stack)); } catch (e) { return; }
   location.reload();
@@ -164,7 +164,7 @@ function nav(v) { return '<nav class="nav">' + [['home', 'হোম', 'home', 1]
 function links() {
   return '<button data-go="profile">' + I.user + '<span>প্রোফাইল ও ঠিকানা</span></button>' + (on('points') || pts().total > 0 ? '<button data-go="points">' + I.star + '<span>আমার পয়েন্ট ও রেফার</span><b class="tag gold">' + bn(pts().total) + '</b></button>' : '') + (on('recharge') || rechs().length ? '<button data-go="recharge">' + I.mob + '<span>মোবাইল রিচার্জ</span></button>' : '') + (on('shop') ? '<button data-tab="orders">' + I.list + '<span>আমার অর্ডার</span></button>' : '') + '<button data-go="fav">' + I.heart + '<span>পছন্দের তালিকা</span></button>'
     + (on('coupon') || on('draw') ? '<button data-go="find">' + I.find + '<span>আমার কার্ড খুঁজুন</span></button>' : '') + (on('draw') ? '<button data-go="draws">' + I.gift + '<span>লাকি ড্র</span></button>' : '') + (on('seller') || isSeller() ? '<button data-go="sellers">' + I.shop + '<span>' + (isSeller() ? 'আমার সেলার হিসাব' : 'সেলার রেজিস্ট্রেশন') + '</span></button>' : '')
-    + (set('facebook_url') ? '<button data-act="fb">' + I.fb + '<span>ফেসবুক পেজ</span></button>' : '') + (set('whatsapp') ? '<button data-act="wa">' + I.chat + '<span>হোয়াটসঅ্যাপে লিখুন</span></button>' : '') + (set('help_text') ? '<button data-go="help">' + I.info + '<span>সাহায্য ও শর্ত</span></button>' : '') + (set('phone') ? '<button data-act="call">' + I.phone + '<span>কল করুন, ' + esc(set('phone')) + '</span></button>' : '');
+    + (set('facebook_url') ? '<button data-act="fb">' + I.fb + '<span>ফেসবুক পেজ</span></button>' : '') + (set('whatsapp') ? '<button data-act="wa">' + I.chat + '<span>হোয়াটসঅ্যাপে লিখুন</span></button>' : '') + (set('help_text') ? '<button data-go="help">' + I.info + '<span>সাহায্য ও শর্ত</span></button>' : '') + (set('phone') ? '<button data-act="call">' + I.phone + '<span>কল করুন, ' + esc(set('phone')) + '</span></button>' : '') + '<button data-act="privacy">' + I.info + '<span>প্রাইভেসি পলিসি</span></button>';
 }
 function closeMenu() { var m = $('.pop'); if (m) m.remove(); return !!m; }
 function openMenu() { var m = document.createElement('div'); m.className = 'pop'; m.innerHTML = '<div class="menu popin">' + links() + '</div>'; document.body.appendChild(m); }
@@ -274,44 +274,46 @@ function round(d, mine) {
 }
 
 /* গুগল দিয়ে লগইন */
-var G_ICON = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7"/></svg>', gJs = null, gFor = '';
-function inApp() { return /; wv\)|FBAN|FBAV|Instagram/.test(navigator.userAgent); } // ফেসবুক বা অন্য অ্যাপের ভেতরের ব্রাউজারে গুগল লগইন হতে দেয় না
+var gJs = null, gFor = '';
+function inApp() { return !SHELL && /; wv\)|FBAN|FBAV|Instagram/.test(navigator.userAgent); } // ফেসবুক বা অন্য অ্যাপের ভেতরের ব্রাউজারে গুগল লগইন হতে দেয় না
+function gBox() {
+  if (!set('google_id')) return '';
+  return inApp() ? '<p class="mute" style="text-align:center">গুগল দিয়ে ঢুকতে এই পাতাটা Chrome ব্রাউজারে খুলুন।</p>' : (SHELL ? '<button class="btn line" data-send data-act="glogin">Google দিয়ে চালিয়ে যান</button>' : '<div id="gbtn"></div>') + '<p class="err" id="gerr" role="alert"></p>';
+}
+function gErr(m) { if ($('#gerr')) $('#gerr').textContent = m; else toast(m); }
+function gNonce() { // টোকেনটা শুধু এই ফোনেই চলে
+  if (!window.crypto || !crypto.subtle) return Promise.reject();
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode('google:' + D.guest)).then(function (h) { return Array.prototype.map.call(new Uint8Array(h), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); });
+}
 function gLoad() {
   return gJs = gJs || new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client?hl=bn'; s.async = true; s.onload = ok; s.onerror = function () { gJs = null; s.remove(); no(); }; document.head.appendChild(s); });
 }
 function gBtn() {
   var id = set('google_id'), was = $('#gbtn'); if (!was || !id) return;
-  var bad = function () { if ($('#gerr')) $('#gerr').textContent = 'গুগল বাটন আনা যায়নি। মোবাইল নম্বর দিয়ে ঢুকুন, বা ইন্টারনেট দেখে আবার খুলুন।'; };
-  if (!window.crypto || !crypto.subtle) return bad();
-  Promise.all([gLoad(), crypto.subtle.digest('SHA-256', new TextEncoder().encode('google:' + D.guest))]).then(function (r) {
+  Promise.all([gLoad(), gNonce()]).then(function (r) {
     var e = $('#gbtn'); if (!e || e !== was) return; var g = window.google.accounts.id;
-    if (gFor !== id) { gFor = id; g.initialize({ client_id: id, callback: gDone, nonce: Array.prototype.map.call(new Uint8Array(r[1]), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''), auto_select: false }); }
+    if (gFor !== id) { gFor = id; g.initialize({ client_id: id, callback: gDone, nonce: r[1], auto_select: false }); }
     g.renderButton(e, { theme: 'outline', size: 'large', shape: 'rectangular', text: 'continue_with', logo_alignment: 'center', width: Math.min(400, e.clientWidth), locale: 'bn' });
-  }).catch(bad);
+  }).catch(function () { gErr('গুগল বাটন আনা যায়নি। মোবাইল নম্বর দিয়ে ঢুকুন, বা ইন্টারনেট দেখে আবার খুলুন।'); });
 }
-function gDone(r) { if (D.token || S.busy) return; S.g = { cred: r.credential }; gSend({}); }
-function gSend(b) {
-  b.cred = S.g.cred; S.busy = true; busyBtn(true);
-  Api.call('google', b).then(function (r) {
-    if (r.token) return Api.took(r.token).then(function () { S.g = null; S.busy = false; authed(); });
-    S.busy = false; S.g = { cred: b.cred, need: r.need, name: r.name, email: r.email, phone: b.phone ? digits(b.phone) : '' }; render();
-  }).catch(function (e) { var step = S.g && S.g.need; if (!step) S.g = null; fail(e); });
+function gDone(r) {
+  if (S.busy) return; var join = !!D.token; if (join && cur().v !== 'profile') return;
+  gErr(''); S.busy = true; busyBtn(true);
+  Api.call('google', { cred: r.credential }).then(function (x) { return join ? Api.state() : Api.took(x.token); }).then(function () { S.busy = false; if (join) { render(); toast('গুগল যুক্ত হয়েছে'); } else authed(); },
+    function (e) { S.busy = false; busyBtn(false); if (e.login) render(); gErr(e.msg); });
 }
-function authed() { if (document.activeElement.blur) document.activeElement.blur(); if (cur().v === 'plogin') { S.stack.pop(); if (cur().v !== 'product' && cur().v !== 'points') S.stack.push({ v: 'points' }); } render(); }
+function authed() { if (document.activeElement.blur) document.activeElement.blur(); if (cur().v === 'profile' && S.stack.length > 1) S.stack.pop(); if (cur().v === 'plogin') { S.stack.pop(); if (cur().v !== 'product' && cur().v !== 'points') S.stack.push({ v: 'points' }); } render(); }
+
+// ফর্মে আগে থেকে বসানোর তথ্য: অ্যাকাউন্টে নম্বর না থাকলে এই ফোনে শেষবার যা দিয়েছিল
+function who(k) { var u = D.me.user || {}, s = (k && Store.get(k, null)) || Store.get('holder', {}); return { name: u.name || s.name || '', phone: u.phone || s.phone || (Store.get('ship', null) || {}).phone || '', addr: u.addr || s.addr || '' }; }
 
 /* পাতা */
 var V = {
   auth: function () {
-    if (S.g) { // গুগলের পর প্রথমবার মোবাইল নম্বর, দরকার হলে আগের অ্যাকাউন্টের পাসওয়ার্ড
-      var k = S.g.need === 'pass';
-      return head(k ? 'অ্যাকাউন্ট মিলিয়ে নিন' : 'আর একটা ধাপ', S.stack.length > 1, '') + '<main><form data-form="gauth"><p class="gwho">' + G_ICON + '<span><b>' + esc(S.g.name) + '</b><br>' + esc(S.g.email) + '</span></p><p style="margin-bottom:16px">' + (k ? '<b>' + esc(S.g.phone) + '</b> নম্বরে আগেই অ্যাকাউন্ট আছে। এটা আপনার হলে সেটার পাসওয়ার্ড দিন। এরপর থেকে গুগল দিয়েই ঢুকতে পারবেন।' : 'অর্ডার আর পুরস্কারের জন্য আপনার মোবাইল নম্বর লাগবে। একবারই দিতে হবে।') + '</p>'
-        + (k ? field('pass', 'পাসওয়ার্ড', '', 'password', '', 'autocomplete="current-password"') : field('name', 'নাম', S.g.name, 'text', 'আপনার পুরো নাম', 'autocomplete="name"') + field('phone', 'মোবাইল নম্বর', S.g.phone || '', 'tel', '01XXXXXXXXX', 'autocomplete="tel"')) + ERR
-        + '<button class="btn" data-send>এগিয়ে যান</button></form><button class="btn line" style="margin-top:10px" data-act="gback">' + (k ? 'অন্য নম্বর দিন' : 'ফিরে যান') + '</button></main>';
-    }
     var r = S.mode === 'register';
     return head(r ? 'অ্যাকাউন্ট খুলুন' : 'লগইন', S.stack.length > 1, '') + '<main><form data-form="auth"><p style="margin-bottom:16px">' + (r ? 'অর্ডারের খবর আর নোটিফিকেশন আপনার অ্যাকাউন্টে জমা থাকবে।' : 'এগিয়ে যেতে আপনার অ্যাকাউন্টে ঢুকুন।') + '</p>'
       + (r ? field('name', 'নাম', '', 'text', 'আপনার পুরো নাম', 'autocomplete="name"') : '') + field('phone', 'মোবাইল নম্বর', '', 'tel', '01XXXXXXXXX', 'autocomplete="tel"') + field('pass', 'পাসওয়ার্ড', '', 'password', r ? 'অন্তত ৬ অক্ষর' : '', 'autocomplete="' + (r ? 'new' : 'current') + '-password"') + ERR
-      + '<button class="btn" data-send>' + (r ? 'অ্যাকাউন্ট খুলুন' : 'লগইন করুন') + '</button></form><button class="btn line" style="margin-top:10px" data-act="mode">' + (r ? 'আগেই অ্যাকাউন্ট আছে, লগইন করুন' : 'নতুন অ্যাকাউন্ট খুলুন') + '</button>' + (set('google_id') ? '<p class="or"><span>অথবা</span></p>' + (inApp() ? '<p class="mute" style="text-align:center">গুগল দিয়ে ঢুকতে এই পাতাটা Chrome ব্রাউজারে খুলুন।</p>' : '<div id="gbtn"></div><p class="err" id="gerr" role="alert"></p>') : '') + '</main>';
+      + '<button class="btn" data-send>' + (r ? 'অ্যাকাউন্ট খুলুন' : 'লগইন করুন') + '</button></form><button class="btn line" style="margin-top:10px" data-act="mode">' + (r ? 'আগেই অ্যাকাউন্ট আছে, লগইন করুন' : 'নতুন অ্যাকাউন্ট খুলুন') + '</button>' + (set('google_id') ? '<p class="or"><span>অথবা</span></p>' + gBox() : '') + '</main>';
   },
   home: function () {
     var c = [{ id: 0, name: 'সব' }].concat(D.boot.categories);
@@ -356,7 +358,7 @@ var V = {
   },
   checkout: function () {
     if (!items().length) return V.cart();
-    var u = D.me.user || Store.get('ship', null) || Store.get('holder', {}); S.tot = sum() + fee(); // যে দাম দেখেছে সেটাই পাঠানো হয়
+    var u = who('ship'); S.tot = sum() + fee(); // যে দাম দেখেছে সেটাই পাঠানো হয়
     return head('অর্ডার নিশ্চিত করুন', 1, '') + '<main>' + (D.token ? '' : '<p class="mute" style="margin-bottom:14px">অ্যাকাউন্ট লাগবে না। নিচের তথ্য দিলেই অর্ডার হয়ে যাবে।</p>') + field('name', 'নাম', u.name, 'text', 'আপনার পুরো নাম') + field('phone', 'মোবাইল নম্বর', u.phone, 'tel', '01XXXXXXXXX') + field('addr', 'ডেলিভারির ঠিকানা', u.addr, 'area', 'বাসা, রোড, এলাকা, জেলা') + (refField()) + ERR
       + '<div class="box"><div class="row"><span>পণ্যের দাম (' + bn(count()) + 'টি)</span><b>' + tk(sum()) + '</b></div><div class="row"><span>ডেলিভারি</span><b>' + (fee() ? tk(fee()) : 'ফ্রি') + '</b></div><div class="row"><span>পেমেন্ট</span><b>ক্যাশ অন ডেলিভারি</b></div>' + (on('points') && ptSum() ? '<div class="row"><span>পণ্য হাতে পেলে পাবেন</span><b>' + bn(ptSum()) + ' পয়েন্ট</b></div>' : '') + '</div></main><div class="foot"><button class="btn gold" data-send data-act="order">অর্ডার করুন, ' + tk(sum() + fee()) + '</button></div>';
   },
@@ -374,7 +376,7 @@ var V = {
       + (on('draw') ? o('winners', 'cup', 'উইনার লিস্ট', w ? 'এ পর্যন্ত ' + bn(w) + ' জন জিতেছেন' : 'ড্রতে কারা জিতলেন দেখুন') : '') + '</div></main>' + nav('coupon');
   },
   add: function () {
-    var u = D.me.user || Store.get('holder', {});
+    var u = who();
     return head('নতুন কুপন যুক্ত', 1, '') + '<main><form data-form="coupon"><div class="pcard"><b>কুপন নম্বর লিখুন</b><p>কুপনে ছাপা অক্ষর ও সংখ্যা যেমন আছে তেমন লিখুন। মেয়াদ ' + bn(set('coupon_days')) + ' দিন।</p><input class="strip" id="code" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="XXXX XXXX XXXX" aria-label="কুপন নম্বর"></div><div style="margin-top:16px">' + field('name', 'আপনার নাম', u.name, 'text', 'পুরো নাম', 'autocomplete="name"') + field('phone', 'মোবাইল নম্বর', u.phone, 'tel', '01XXXXXXXXX', 'autocomplete="tel"') + '<div class="field" id="pnf">' + pointPick() + '</div></div><p class="mute">অ্যাকাউন্ট লাগবে না। ড্রতে জিতলে এই নম্বরেই যোগাযোগ করা হবে।</p>' + ERR + '<button class="btn" id="cb" data-send disabled>অ্যাক্টিভ করুন</button></form>' + renewTip().replace('margin-top:0', 'margin:16px 0 0') + '</main>';
   },
   mycards: function () {
@@ -406,7 +408,7 @@ var V = {
       + '<button class="box sell" style="margin-top:16px" data-go="draws">' + I.gift + '<span><b>লাকি ড্র</b><br><span class="mute">পুরস্কার, নিয়ম, পরের ড্রয়ের তারিখ</span></span></button></main>';
   },
   find: function () {
-    var h = D.me.user || Store.get('holder', {});
+    var h = who();
     return head('আমার কার্ড খুঁজুন', 1, '') + '<main><form data-form="find"><p style="margin-bottom:18px">অন্য ফোন বা ব্রাউজারে অ্যাক্টিভ করা কার্ডও এখানে পাবেন। পাসওয়ার্ড লাগবে না।</p>'
       + field('phone', 'যে মোবাইল নম্বর দিয়ে অ্যাক্টিভ করেছিলেন', h.phone, 'tel', '01XXXXXXXXX', 'autocomplete="tel"')
       + '<div class="field"><label for="last4">যেকোনো একটি কুপন নম্বরের শেষ ৪টি</label><div class="cpn" aria-hidden="true"><span>K7PX 4MQ9</span><b>TR3W</b></div><input id="last4" class="l4" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="14" placeholder="শেষ ৪টি লিখুন"></div>' + ERR
@@ -443,7 +445,7 @@ var V = {
       }).join('') : '<p class="mute">এখনো কোনো লেনদেন নেই।</p>') + '<p class="mute">হিসাবে ভুল মনে হলে আমাদের জানান।</p></main>';
   },
   sellerform: function () {
-    var u = D.me.user || {};
+    var u = who();
     return head('সেলার রেজিস্ট্রেশন', 1, '') + '<main>' + field('shop', 'দোকানের নাম', '', 'text', 'যেমন: রহিম স্টোর') + field('owner', 'আপনার নাম', u.name, 'text', 'পুরো নাম') + field('phone', 'মোবাইল নম্বর', u.phone, 'tel', '01XXXXXXXXX') + field('addr', 'দোকানের ঠিকানা', '', 'area', 'দোকান, রোড, এলাকা, জেলা') + ERR + '</main><div class="foot"><button class="btn gold" data-send data-act="seller">আবেদন করুন</button></div>';
   },
   notes: function () {
@@ -466,7 +468,7 @@ var V = {
     return head('রিচার্জ হিস্ট্রি', 1, '') + '<main>' + (l.length ? l.map(function (r) { return '<div class="box rh1">' + opIcon(r.op) + '<div class="tx"><div class="row"><b>' + esc(ofrName(r)) + '</b><span class="tag' + (r.state === 'done' ? '' : r.state === 'rejected' ? ' bad' : ' gold') + '">' + esc(r.status) + '</span></div><p>' + esc(r.phone) + '</p><p class="mute">' + day(r.created_at) + '<br>TrxID ' + esc(r.trx) + '</p>' + (r.why ? '<p class="err" style="margin:6px 0 0">কারণ: ' + esc(r.why) + '</p>' : '') + '<div class="row" style="margin-top:6px"><span class="price">' + tk(r.price) + '</span>' + (r.points && r.state !== 'rejected' ? '<span class="mute">' + (r.state === 'done' ? bn(r.points) + ' পয়েন্ট পেয়েছেন' : 'রিচার্জ হলে ' + bn(r.points) + ' পয়েন্ট') + '</span>' : '') + '</div></div></div>'; }).join('') : empty('এখনো কোনো রিচার্জ করেননি', 'রিচার্জ করলে তার অবস্থা এখানে দেখা যাবে।', '<button class="btn" data-go="recharge">অফার দেখুন</button>')) + '</main>';
   },
   rbuy: function (id) {
-    var o = offers().filter(function (x) { return x.id === +id; })[0], u = D.me.user || Store.get('holder', {}); if (!o) return head('মোবাইল রিচার্জ', 1, '') + '<main>' + empty('অফারটি এখন আর নেই', 'টাকা পাঠিয়ে থাকলে আমাদের জানান।', '<button class="btn" data-go="recharge">অন্য অফার দেখুন</button>') + '</main>';
+    var o = offers().filter(function (x) { return x.id === +id; })[0], u = who(); if (!o) return head('মোবাইল রিচার্জ', 1, '') + '<main>' + empty('অফারটি এখন আর নেই', 'টাকা পাঠিয়ে থাকলে আমাদের জানান।', '<button class="btn" data-go="recharge">অন্য অফার দেখুন</button>') + '</main>';
     var no = set('bkash_number'); S.rb = o; // টাকা পাঠাতে গিয়ে অফার বদলালেও এটাই জমা হবে
     return head('রিচার্জ করুন', 1, '') + '<main><div class="box"><div class="rb0">' + opIcon(o.operator) + '<div class="tx"><div class="row"><b>' + esc(ofrName(o)) + '</b><b class="price">' + tk(o.price) + '</b></div><p class="mute">' + (o.operator ? OPS[o.operator][0] : 'সব সিম') + (o.details ? ', ' + esc(o.details) : '') + (on('points') && o.points ? '<br>রিচার্জ হলে ' + bn(o.points) + ' পয়েন্ট পাবেন' : '') + '</p></div></div></div>'
       + '<section class="pcd stp"><h3><i>১</i>বিকাশে টাকা পাঠান</h3><p>নিচের নম্বরে <b>' + esc(set('bkash_how')) + '</b> করুন।</p><div class="row pay"><span><span class="mute">বিকাশ নম্বর</span><b>' + esc(no) + '</b></span><button class="btn line" data-copy="' + esc(no) + '">কপি</button></div><div class="row pay"><span><span class="mute">টাকা</span><b>' + tk(o.price) + '</b></span><button class="btn line" data-copy="' + o.price + '" data-m="টাকার অঙ্ক কপি হয়েছে">কপি</button></div></section>'
@@ -486,10 +488,17 @@ var V = {
   },
   help: function () { return head('সাহায্য ও শর্ত', 1, '') + '<main><div class="box desc">' + esc(set('help_text')) + '</div></main>'; },
   fav: function () { var l = S.fav.map(prod).filter(Boolean); return head('পছন্দের তালিকা', 1) + '<main>' + (l.length ? cards(l) : empty('তালিকা খালি', 'প্রোডাক্টের পাতায় হার্ট চাপলে এখানে জমা হবে।', SHOPBTN)) + '</main>'; },
-  profile: function () { var u = D.me.user || {}; return head('প্রোফাইল', 1, '') + '<main>' + field('name', 'নাম', u.name, 'text', 'আপনার পুরো নাম') + field('addr', 'ঠিকানা', u.addr, 'area', 'বাসা, রোড, এলাকা, জেলা') + '<p class="mute" style="margin-bottom:12px">মোবাইল নম্বর ' + esc(u.phone) + '</p>' + ERR + '<button class="btn" data-send data-act="profile">সেভ করুন</button></main>'; },
+  profile: function () { var u = D.me.user || {}; return head('প্রোফাইল', 1, '') + '<main>' + field('name', 'নাম', u.name, 'text', 'আপনার পুরো নাম') + field('addr', 'ঠিকানা', u.addr, 'area', 'বাসা, রোড, এলাকা, জেলা') + (u.phone ? '<p class="mute" style="margin-bottom:12px">মোবাইল নম্বর ' + esc(u.phone) + '</p>' : field('phone', 'মোবাইল নম্বর (না দিলেও চলবে)', '', 'tel', '01XXXXXXXXX', 'autocomplete="tel"')) + ERR + '<button class="btn" data-send data-act="profile">সেভ করুন</button>'
+    + (typeof u.google === 'string' ? '<p class="mute" style="margin:18px 0 0">গুগল যুক্ত আছে: ' + esc(u.google) + '</p>' : set('google_id') ? '<p class="or"><span>গুগল যুক্ত করুন</span></p>' + gBox() : '')
+    + '<button class="dl" data-go="delme">অ্যাকাউন্ট মুছুন</button></main>'; },
+  delme: function () {
+    var u = D.me.user || {};
+    return head('অ্যাকাউন্ট মুছুন', 1, '') + '<main><div class="box"><b>যা চিরতরে মুছে যাবে</b><p>আপনার নাম, মোবাইল নম্বর, ইমেইল, ঠিকানা, রেফার কোড, নোটিফিকেশন আর জমা ' + bn(pts().total) + ' পয়েন্ট।</p><b>যা থাকবে</b><p>আগের অর্ডার, রিচার্জ আর ড্রয়ের হিসাব দোকানের খাতায় থাকবে, কিন্তু আপনার অ্যাকাউন্টের সঙ্গে যুক্ত থাকবে না। চালু কুপন কার্ড আপনার মোবাইল নম্বরে থেকে যাবে।</p></div>'
+      + (u.haspass ? field('pass', 'আপনার পাসওয়ার্ড', '', 'password', '', 'autocomplete="current-password"') : '') + '<label class="ck"><input type="checkbox" id="sure"><span>বুঝেছি, এটা আর ফেরানো যাবে না</span></label>' + ERR + '<button class="btn" data-send data-act="delme">অ্যাকাউন্ট মুছে ফেলুন</button><button class="btn line" style="margin-top:10px" data-act="back">না, থাক</button></main>';
+  },
   account: function () {
     var u = D.me.user;
-    return head('অ্যাকাউন্ট') + '<main><div class="box"><b style="font-size:20px">' + (u ? esc(u.name) : 'লগইন করা নেই') + '</b><p class="mute">' + (u ? esc(u.phone) : 'অর্ডার, কুপন আর নোটিফিকেশনে লগইন লাগে না। লগইন করলে অন্য ফোন থেকেও নিজের অর্ডার দেখতে পারবেন।') + '</p>' + (u ? '' : '<button class="btn sm" data-go="profile">লগইন করুন</button>') + '</div>' + (on('points') ? '<div class="box"><button class="row acp" data-go="points"><span>জমা পয়েন্ট</span><b>' + bn(pts().total) + '</b></button>' + (u && u.ref ? myCode() : '<p class="mute">লগইন করলেই নিজের রেফার কোড পাবেন।</p>') + '</div>' : '') + '<div class="box menu" style="padding:0 14px">' + links() + (u ? '<button data-act="logout">' + I.out + '<span>লগআউট</span></button>' : '') + '</div></main>' + nav('account');
+    return head('অ্যাকাউন্ট') + '<main><div class="box"><b style="font-size:20px">' + (u ? esc(u.name) : 'লগইন করা নেই') + '</b><p class="mute">' + (u ? esc(u.phone || u.google || '') : 'অর্ডার, কুপন আর নোটিফিকেশনে লগইন লাগে না। লগইন করলে অন্য ফোন থেকেও নিজের অর্ডার দেখতে পারবেন।') + '</p>' + (u ? '' : '<button class="btn sm" data-go="profile">লগইন করুন</button>') + '</div>' + (on('points') ? '<div class="box"><button class="row acp" data-go="points"><span>জমা পয়েন্ট</span><b>' + bn(pts().total) + '</b></button>' + (u && u.ref ? myCode() : '<p class="mute">লগইন করলেই নিজের রেফার কোড পাবেন।</p>') + '</div>' : '') + '<div class="box menu" style="padding:0 14px">' + links() + (u ? '<button data-act="logout">' + I.out + '<span>লগআউট</span></button>' : '') + '</div></main>' + nav('account');
   }
 };
 function theme() {
@@ -505,7 +514,7 @@ function theme() {
 function render() {
   if (!D.boot) return;
   if (set('app_off') === '1') { $('#app').innerHTML = head(esc(set('shop_name')), 0, '') + '<main>' + empty('অ্যাপ এখন বন্ধ আছে', esc(set('app_off_msg') || 'কিছুক্ষণ পর আবার আসুন।')) + '</main>'; return; }
-  var c = cur(); if (!NEED[c.v] || D.token) S.g = null; $('#app').innerHTML = NEED[c.v] && !D.token ? V.auth() : V[c.v](c.a);
+  var c = cur(); $('#app').innerHTML = NEED[c.v] && !D.token ? V.auth() : V[c.v](c.a);
   if (c.y) $('main').scrollTop = c.y;
   // বিকাশ অ্যাপে গিয়ে ফেরার পর ব্রাউজার পাতা নতুন করে খুললেও রিচার্জের পাতাতেই থাকে
   try { if (c.v === 'rbuy') sessionStorage.setItem('rbuy', c.a); else sessionStorage.removeItem('rbuy'); } catch (e) {}
@@ -515,8 +524,8 @@ function render() {
 }
 
 /* কাজ */
-function openUrl(u) { if (window.Native && Native.open) Native.open(u); else window.open(u, '_blank', 'noopener'); }
-function copy(t, m) { if (window.Native) Native.copy(t); else if (navigator.clipboard) navigator.clipboard.writeText(t); toast(m || 'নম্বর কপি হয়েছে'); }
+function openUrl(u) { if (SHELL) shell('open', { url: u }); else window.open(u, '_blank', 'noopener'); }
+function copy(t, m) { if (SHELL) shell('copy', { text: t }); else if (navigator.clipboard) navigator.clipboard.writeText(t); toast(m || 'নম্বর কপি হয়েছে'); }
 var ACT = {
   recharge: function () {
     var o = S.rb, b = { offer: o.id, price: o.price, operator: $('#op') ? v('op') : o.operator, phone: v('phone'), trx: v('trx') };
@@ -528,20 +537,29 @@ var ACT = {
   pbuy: function () { var id = cur().a, had = S.cart[id] || 0; if (had < S.pq) change(id, S.pq - had); go(items().length > 1 || sum() < +set('min_order') ? 'cart' : 'checkout'); }, // কার্টে অন্য পণ্যও থাকলে আগে কার্ট দেখায়
   mylist: function () { S.stack = [{ v: 'home' }, { v: 'coupon' }]; go('mycards'); },
   menu: function () { if (!closeMenu()) openMenu(); },
-  gback: function () { S.g = S.g && S.g.need === 'pass' ? { cred: S.g.cred, need: 'phone', name: S.g.name, email: S.g.email, phone: '' } : null; render(); },
   mode: function () { S.mode = S.mode === 'login' ? 'register' : 'login'; render(); },
   fb: function () { openUrl(set('facebook_url')); },
   wa: function () { openUrl('https://wa.me/88' + digits(set('whatsapp')).replace(/^88/, '')); },
+  back: function () { back(); },
+  privacy: function () { openUrl(new URL('privacy.php', SERVER || location.href).href); },
   call: function () { location.href = 'tel:' + digits(set('phone')); },
   logout: function () { Api.call('logout').catch(function () {}); Api.forget(); tab('home'); toast('লগআউট হয়েছে'); },
   retry: function () { start(); },
-  profile: function () { send(function () { return Api.act('profile', { name: v('name'), addr: v('addr') }); }, function () { back(); toast('প্রোফাইল সেভ হয়েছে'); }); },
+  profile: function () { send(function () { return Api.act('profile', { name: v('name'), addr: v('addr'), phone: $('#phone') ? v('phone') : '' }); }, function () { back(); toast('প্রোফাইল সেভ হয়েছে'); }); },
+  delme: function () {
+    if (!$('#sure').checked) { $('#err').textContent = 'আগে ওপরের ঘরে টিক দিন।'; return; }
+    send(function () { return Api.call('delme', { pass: $('#pass') ? $('#pass').value : '' }); }, function () { Api.forget(); Store.set('ship', null); tab('home'); toast('আপনার অ্যাকাউন্ট মুছে গেছে'); });
+  },
+  glogin: function () {
+    if (S.busy) return; gErr(''); busyBtn(true);
+    gNonce().then(function (n) { return shell('google', { client: set('google_id'), nonce: n }); }).then(function (c) { busyBtn(false); if (c) gDone({ credential: c }); }, function (e) { busyBtn(false); gErr(e && e.msg || 'গুগল দিয়ে ঢোকা যায়নি। মোবাইল নম্বর দিয়ে চেষ্টা করুন।'); });
+  },
   seller: function () { send(function () { return Api.act('seller', { shop: v('shop'), owner: v('owner'), phone: v('phone'), addr: v('addr') }); }, function () { S.stack.pop(); if (cur().v !== 'sellers') S.stack.push({ v: 'sellers' }); render(); toast('আবেদন জমা হয়েছে'); }); },
   order: function () {
     var it = {}; items().forEach(function (x) { it[x.p.id] = x.q; });
     var o = { name: v('name'), phone: v('phone'), addr: v('addr'), ref: $('#ref') ? v('ref') : '', items: it, total: S.tot }, put = function () { return Api.act('order', o); };
     send(function () { return put().catch(function (e) { if (e.login) return put(); throw e; }).catch(function (e) { return Api.boot().then(function () { S.busy = false; if (document.activeElement.blur) document.activeElement.blur(); redraw(); throw e; }, function () { throw e; }); }); },
-      function (r) { if (!D.token) Store.set('ship', { name: o.name, phone: o.phone, addr: o.addr }); S.cart = {}; Store.set('cart', S.cart); Store.set('ref', null); S.stack = [{ v: 'home' }, { v: 'done', a: r.id }]; render(); Api.boot().catch(function () {}); });
+      function (r) { Store.set('ship', { name: o.name, phone: o.phone, addr: o.addr }); S.cart = {}; Store.set('cart', S.cart); Store.set('ref', null); S.stack = [{ v: 'home' }, { v: 'done', a: r.id }]; render(); Api.boot().catch(function () {}); });
   }
 };
 document.addEventListener('click', function (e) {
@@ -587,7 +605,6 @@ document.addEventListener('change', function (e) { if (e.target.id !== 'pn') ret
 document.addEventListener('submit', function (e) {
   e.preventDefault(); var f = e.target.dataset.form;
   if (f === 'auth') send(function () { return Api.enter(S.mode, S.mode === 'register' ? { name: v('name'), phone: v('phone'), pass: $('#pass').value } : { phone: v('phone'), pass: $('#pass').value }); }, authed);
-  else if (f === 'gauth') { if (S.busy) return; gSend(S.g.need === 'pass' ? { name: S.g.name, phone: S.g.phone, pass: $('#pass').value } : { name: v('name'), phone: v('phone') }); }
   if (f === 'find') send(function () { return Api.call('find', { phone: v('phone'), last4: v('last4') }); }, function (r) {
     var got = {}; r.cards.forEach(function (c) { got[c.card_no] = 1; });
     Store.set('cards', r.cards.concat(Store.get('cards', []).filter(function (c) { return !got[c.card_no]; })));
@@ -615,7 +632,8 @@ setInterval(function () { if (!document.hidden && D.boot && !S.busy) refresh(); 
   try { var st = JSON.parse(sessionStorage.getItem('stack')); sessionStorage.removeItem('stack'); if (st && st.length && !p) { S.stack = st; S.deep = 1; } } catch (e) {} // নতুন কোডের জন্য নিজে নতুন করে খুললে আগের পাতা
   if (/^\d+$/.test(p)) { S.stack.push({ v: 'product', a: p }); S.deep = 1; }
   try { var rb = sessionStorage.getItem('rbuy'); if (rb && !p) { S.stack.push({ v: 'recharge' }, { v: 'rbuy', a: rb }); S.deep = 1; } } catch (e) {}
-  if (r || p) try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  if (q('go') === 'delme') { S.stack.push({ v: 'account' }, { v: 'delme' }); S.deep = 1; } // মুছে ফেলার সরাসরি লিংক (Play Store-এ দিতে হয়)
+  if (r || p || q('go')) try { history.replaceState(null, '', location.pathname); } catch (e) {}
 })();
 
 function start() {

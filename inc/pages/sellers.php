@@ -10,9 +10,9 @@ if ($do === 'pay') {
 }
 if ($do === 'delpay') { $e = row("SELECT * FROM seller_entries WHERE id=? AND seller_id=? AND kind='pay'", [(int)post('eid'), $sid]); if ($e) { q('DELETE FROM seller_entries WHERE id=?', [$e['id']]); logit($S['shop'] . ": টাকার হিসাব মুছেছে {$e['amount']}"); flash('টাকার হিসাবটা মুছে গেছে।'); } go($here); }
 if ($do === 'link') { // ফোন নম্বর যাচাই করা থাকে না, তাই অ্যাডমিন নিজে নিশ্চিত হয়ে যুক্ত করে
-  $u = row('SELECT * FROM users WHERE phone=? AND blocked=0', [phone(post('uphone'))]); if (!$u) throw new UserError('এই নম্বরে অ্যাপে কোনো অ্যাকাউন্ট নেই। আগে সেলারকে অ্যাপে অ্যাকাউন্ট খুলতে বলুন।');
+  $k = trim(post('uphone')); $u = str_contains($k, '@') ? row('SELECT * FROM users WHERE email=? AND google_sub IS NOT NULL AND blocked=0', [$k]) : row('SELECT * FROM users WHERE phone=? AND blocked=0', [phone($k)]); if (!$u) throw new UserError('এই নম্বরে অ্যাপে কোনো অ্যাকাউন্ট নেই। আগে সেলারকে অ্যাপে অ্যাকাউন্ট খুলতে বলুন।');
   q('UPDATE sellers SET user_id=? WHERE id=?', [$u['id'], $sid]); notify((int)$u['id'], 'আপনি এখন আমাদের সেলার', $S['shop'] . '। অ্যাপেই নিজের হিসাব দেখতে পাবেন।', 'sellers');
-  logit($S['shop'] . ': অ্যাপ অ্যাকাউন্ট যুক্ত ' . $u['phone']); flash('অ্যাকাউন্ট যুক্ত হয়েছে। সেলার এখন অ্যাপে হিসাব দেখতে পাবে।'); go($here);
+  logit($S['shop'] . ': অ্যাপ অ্যাকাউন্ট যুক্ত ' . ($u['phone'] ?? $u['email'])); flash('অ্যাকাউন্ট যুক্ত হয়েছে। সেলার এখন অ্যাপে হিসাব দেখতে পাবে।'); go($here);
 }
 if ($do === 'unlink') { q('UPDATE sellers SET user_id=NULL WHERE id=?', [$sid]); logit($S['shop'] . ': অ্যাপ অ্যাকাউন্ট বিচ্ছিন্ন'); flash('অ্যাকাউন্ট আলাদা করা হয়েছে।'); go($here); }
 if ($do === 'status') {
@@ -59,9 +59,9 @@ if ($S) {
     if ($it || $e['cards']) echo '</p>'; if ($e['note'] !== '') echo '<p>', h($e['note']), '</p>';
     if ($e['kind'] === 'pay') echo btn('delpay', ['sid' => $sid, 'eid' => $e['id']], 'মুছুন', 'danger', 'এই টাকার হিসাবটা মুছবেন? বাকি আবার বেড়ে যাবে।'); echo '</div>';
   }
-  echo $pg, '<h2>সেলারের অ্যাপ অ্যাকাউন্ট</h2><div class="card">'; $au = $S['user_id'] ? row('SELECT name,phone FROM users WHERE id=?', [$S['user_id']]) : null;
+  echo $pg, '<h2>সেলারের অ্যাপ অ্যাকাউন্ট</h2><div class="card">'; $au = $S['user_id'] ? row('SELECT name,COALESCE(phone,email) phone FROM users WHERE id=?', [$S['user_id']]) : null;
   if ($au) echo '<p>', h($au['name']), ', ', h($au['phone']), '<small>', $S['status'] === 'approved' ? 'এই অ্যাকাউন্টে লগইন করলে সেলার নিজের হিসাব দেখতে পায়।' : 'অনুমোদন করলে এই অ্যাকাউন্টে হিসাব দেখা যাবে।', '</small></p>', btn('unlink', ['sid' => $sid], 'আলাদা করুন', 'danger', 'এই অ্যাকাউন্ট থেকে আর হিসাব দেখা যাবে না। আলাদা করবেন?');
-  else echo '<p>কোনো অ্যাকাউন্ট যুক্ত নেই, তাই সেলার অ্যাপে হিসাব দেখতে পায় না। সেলার অ্যাপে অ্যাকাউন্ট খুললে তাকে ফোন করে নিশ্চিত হয়ে যুক্ত করুন।</p>', form('link', ['sid' => $sid], 'data-confirm="এই নম্বরের অ্যাকাউন্টটা সত্যিই এই সেলারের তো? যুক্ত করলে সে পুরো হিসাব দেখতে পাবে।"'), input('uphone', 'অ্যাপে খোলা অ্যাকাউন্টের মোবাইল', $S['phone'], 'type="tel" required'), '<button>যুক্ত করুন</button></form>';
+  else echo '<p>কোনো অ্যাকাউন্ট যুক্ত নেই, তাই সেলার অ্যাপে হিসাব দেখতে পায় না। সেলার অ্যাপে অ্যাকাউন্ট খুললে তাকে ফোন করে নিশ্চিত হয়ে যুক্ত করুন।</p>', form('link', ['sid' => $sid], 'data-confirm="এই নম্বরের অ্যাকাউন্টটা সত্যিই এই সেলারের তো? যুক্ত করলে সে পুরো হিসাব দেখতে পাবে।"'), input('uphone', 'অ্যাপে খোলা অ্যাকাউন্টের মোবাইল বা জিমেইল', $S['phone'], 'required'), '<button>যুক্ত করুন</button></form>';
   echo '</div><h2>সেলারের অবস্থা</h2><div class="acts">';
   if ($S['status'] !== 'approved') echo btn('status', ['sid' => $sid, 'to' => 'approved'], 'অনুমোদন করুন', '');
   if ($S['status'] !== 'rejected') echo btn('status', ['sid' => $sid, 'to' => 'rejected'], 'বাতিল করুন', 'danger', 'সেলার বাতিল করলে তাকে আর মাল দেওয়া যাবে না। হিসাব থেকে যাবে। বাতিল করবেন?');

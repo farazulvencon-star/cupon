@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- সাইটের নিজের এনিমেশন সাদা পাতা থেকে শুরু হয়, তাই ফোনের স্প্ল্যাশও ফাঁকা সাদা -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#00FFFFFF" /></shape>

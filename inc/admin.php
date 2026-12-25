@@ -92,6 +92,7 @@ function xlsx_out(string $file, string $title, array $heads, iterable $rows): ne
   require_once __DIR__ . '/xlsx.php'; @ini_set('memory_limit', '512M'); $x = xlsx_build($title, $heads, $rows); while (ob_get_level()) ob_end_clean();
   header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); header('Content-Disposition: attachment; filename="' . $file . '-' . date('Y-m-d') . '.xlsx"'); header('Content-Length: ' . strlen($x)); echo $x; exit;
 }
+function user_tag(array $u): string { return $u['phone'] ?? ($u['email'] ?: $u['name']); }
 function phone_link(string $p): string { return $p === '' ? '' : '<a class="ph" href="tel:' . h($p) . '">' . h($p) . '</a>'; }
 // তারিখের সীমা: [শর্ত, মান]
 function between(string $col, string $from, string $to): array {

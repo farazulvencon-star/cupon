@@ -125,14 +125,25 @@ function points_to_coupons(?array $u, ?string $guest, array $in): array {
   });
 }
 // অ্যাকাউন্ট খুললে বা লগইন করলে এই ফোন থেকে করা আগের অর্ডার ও খবর সেই অ্যাকাউন্টে যায়; কার্ড যায় শুধু একই মোবাইলের হলে
-function claim_guest(int $uid, string $ph, ?string $guest): void {
+function claim_guest(int $uid, ?string $ph, ?string $guest): void {
   if ($guest === null) return;
   tx(function () use ($uid, $ph, $guest) {
     q('UPDATE orders SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
     q('UPDATE recharges SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
     q('UPDATE points SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
-    q('UPDATE coupons SET user_id=?,guest=NULL WHERE guest=? AND holder_phone=? AND user_id IS NULL', [$uid, $guest, $ph]);
+    if ($ph !== null) q('UPDATE coupons SET user_id=?,guest=NULL WHERE guest=? AND holder_phone=? AND user_id IS NULL', [$uid, $guest, $ph]);
     q('UPDATE notifications SET user_id=?,guest=NULL WHERE guest=? AND user_id IS NULL', [$uid, $guest]);
+  });
+}
+// কাস্টমার নিজের অ্যাকাউন্ট মুছলে: নাম, নম্বর, ঠিকানা, ইমেইল, লগইন, পয়েন্ট ও নোটিফিকেশন মুছে যায়।
+// অর্ডার, রিচার্জ ও ড্রয়ের হিসাব দোকানের খাতা হিসেবে থাকে, কিন্তু কোনো অ্যাকাউন্টের সঙ্গে আর যুক্ত থাকে না। চালু কার্ড মোবাইল নম্বরে থেকে যায়।
+function delete_user(int $id): void {
+  tx(function () use ($id) {
+    if (!row('SELECT id FROM users WHERE id=? FOR UPDATE', [$id])) return;
+    q('DELETE FROM tokens WHERE user_id=?', [$id]); q('DELETE FROM notifications WHERE user_id=?', [$id]); q('DELETE FROM points WHERE user_id=?', [$id]);
+    foreach (['orders', 'recharges', 'coupons', 'sellers', 'draw_winners'] as $t) q("UPDATE $t SET user_id=NULL WHERE user_id=?", [$id]);
+    foreach (['orders', 'coupons'] as $t) q("UPDATE $t SET ref_user_id=NULL WHERE ref_user_id=?", [$id]);
+    q('DELETE FROM users WHERE id=?', [$id]);
   });
 }
 function set_order_status(int $id, string $to): void {

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 16;
+const SCHEMA = 17;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -93,6 +93,10 @@ function upgrade_db(): void {
       try { q('SELECT ' . strtok($c, ' ') . ' FROM users LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE users ADD COLUMN $c"); }
     try { db()->exec('CREATE UNIQUE INDEX k_google ON users (google_sub)'); } catch (PDOException $e) {} // আগেই থাকলে সমস্যা নেই
     q("INSERT INTO settings (k,v) VALUES ('schema','16') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 17) { // গুগল দিয়ে ঢুকলে মোবাইল নম্বর লাগে না
+    if (db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') db()->exec('ALTER TABLE users MODIFY phone CHAR(11) NULL');
+    q("INSERT INTO settings (k,v) VALUES ('schema','17') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}

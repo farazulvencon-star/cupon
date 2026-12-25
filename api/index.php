@@ -102,7 +102,7 @@ function state(array $u): array {
   $id = (int)$u['id']; $orders = my_orders('user_id', $id);
   $notes = array_map(fn($n) => $n + ['seen' => $n['id'] <= $u['notes_seen']], my_notes('user_id', $id, $u['created_at']));
   return [
-    'user' => ['name' => $u['name'], 'phone' => $u['phone'], 'addr' => $u['addr'], 'ref' => setting('on_points') === '1' ? ref_code($u) : ''], 'points' => my_points('user_id', $id), 'recharges' => my_recharges('user_id', $id),
+    'user' => ['name' => $u['name'], 'phone' => $u['phone'] ?? '', 'addr' => $u['addr'], 'google' => $u['google_sub'] !== null ? $u['email'] : null, 'haspass' => $u['pass'] !== '', 'ref' => setting('on_points') === '1' ? ref_code($u) : ''], 'points' => my_points('user_id', $id), 'recharges' => my_recharges('user_id', $id),
     'orders' => $orders, 'notes' => $notes,
     'coupons' => array_map(fn($c) => $c + ['live' => $c['status'] === 'active' && $c['expires_at'] > now()], rows("SELECT code,card_no,status,activated_at,expires_at FROM coupons WHERE user_id=? ORDER BY activated_at DESC,id DESC", [$id])),
     'sellers' => array_map(function ($s) { $s['id'] = (int)$s['id']; $s['ledger'] = $s['status'] === 'approved' ? seller_ledger($s['id']) : null; $s['status'] = SELLER_STATUS[$s['status']] ?? $s['status']; return $s; }, rows('SELECT id,shop,owner,phone,addr,status,created_at FROM sellers WHERE user_id=? ORDER BY id DESC', [$id])),
@@ -130,31 +130,40 @@ try {
       if ($u['blocked']) throw new UserError('এই অ্যাকাউন্ট বন্ধ আছে। দোকানের সঙ্গে যোগাযোগ করুন।');
       q('DELETE FROM attempts WHERE k=?', ['login:' . $ph]);
       claim_guest((int)$u['id'], $ph, guest()); out(['token' => token((int)$u['id'])]);
-    case 'google': // প্রথমবার মোবাইল নম্বর চায়; নম্বরে আগের অ্যাকাউন্ট থাকলে তার পাসওয়ার্ড দিয়ে তবেই জোড়া লাগে
-      throttle('google:' . ip(), 60, 15);
-      $g = google_check((string)($in['cred'] ?? ''), (string)($_SERVER['HTTP_X_GUEST'] ?? '')); $off = 'এই অ্যাকাউন্ট বন্ধ আছে। দোকানের সঙ্গে যোগাযোগ করুন।';
-      $enter = function (array $u) use ($off): never { if ($u['blocked']) throw new UserError($off); claim_guest((int)$u['id'], $u['phone'], guest()); out(['token' => token((int)$u['id'])]); };
-      if ($u = row('SELECT * FROM users WHERE google_sub=?', [$g['sub']])) $enter($u);
-      if (!isset($in['phone'])) out(['need' => 'phone', 'name' => $g['name'], 'email' => $g['email']]);
-      $ph = phone($in['phone']); $name = text($in['name'] ?? '', 80, 'নাম লিখুন।');
-      if ($u = row('SELECT * FROM users WHERE phone=?', [$ph])) {
-        if ($u['google_sub'] !== null) throw new UserError('এই নম্বরে অন্য একটি গুগল অ্যাকাউন্ট যুক্ত আছে। সেটা দিয়ে ঢুকুন, বা অন্য নম্বর দিন।');
-        if (!isset($in['pass'])) out(['need' => 'pass', 'name' => $name, 'email' => $g['email']]);
-        throttle('login:' . $ph, 8, 15); if (!password_verify((string)$in['pass'], $u['pass'])) throw new UserError('পাসওয়ার্ড ঠিক নেই।'); if ($u['blocked']) throw new UserError($off);
-        q('DELETE FROM attempts WHERE k=?', ['login:' . $ph]);
-        try { q('UPDATE users SET google_sub=?,email=? WHERE id=? AND google_sub IS NULL', [$g['sub'], $g['email'], $u['id']]); } catch (PDOException $e) { if (!dup($e)) throw $e; }
-      } else {
-        throttle('reg:' . ip(), 10, 60);
-        try { q("INSERT INTO users (name,phone,pass,google_sub,email,created_at) VALUES (?,?,'',?,?,?)", [$name, $ph, $g['sub'], $g['email'], now()]); } catch (PDOException $e) { if (!dup($e)) throw $e; }
+    case 'google': // গুগলেই ঢোকা শেষ, মোবাইল নম্বর লাগে না। লগইন করা থাকলে সেই অ্যাকাউন্টে গুগল যুক্ত হয়
+      throttle('google:' . ip(), 60, 15); $me = logged();
+      $g = google_check((string)($in['cred'] ?? ''), (string)($_SERVER['HTTP_X_GUEST'] ?? '')); $u = row('SELECT * FROM users WHERE google_sub=?', [$g['sub']]);
+      if ($me) {
+        if ($u && (int)$u['id'] !== (int)$me['id']) throw new UserError('এই গুগল অ্যাকাউন্ট দিয়ে আগেই আরেকটা অ্যাকাউন্ট খোলা আছে।');
+        if ($me['google_sub'] !== null && $me['google_sub'] !== $g['sub']) throw new UserError('আপনার অ্যাকাউন্টে আগেই একটা গুগল যুক্ত আছে।');
+        try { q('UPDATE users SET google_sub=?,email=? WHERE id=?', [$g['sub'], $g['email'], $me['id']]); } catch (PDOException $e) { if (dup($e)) throw new UserError('আবার চেষ্টা করুন।'); throw $e; }
+        out(['ok' => 1]);
       }
-      $u = row('SELECT * FROM users WHERE google_sub=?', [$g['sub']]); if (!$u) throw new UserError('আবার চেষ্টা করুন।'); $enter($u);
+      if (!$u) {
+        throttle('reg:' . ip(), 30, 60);
+        try { q("INSERT INTO users (name,phone,pass,google_sub,email,created_at) VALUES (?,NULL,'',?,?,?)", [$g['name'] !== '' ? $g['name'] : 'কাস্টমার', $g['sub'], $g['email'], now()]); } catch (PDOException $e) { if (!dup($e)) throw $e; }
+        $u = row('SELECT * FROM users WHERE google_sub=?', [$g['sub']]); if (!$u) throw new UserError('আবার চেষ্টা করুন।');
+      }
+      if ($u['blocked']) throw new UserError('এই অ্যাকাউন্ট বন্ধ আছে। দোকানের সঙ্গে যোগাযোগ করুন।');
+      claim_guest((int)$u['id'], $u['phone'], guest()); out(['token' => token((int)$u['id'])]);
+    case 'delme': // নিজের অ্যাকাউন্ট মোছা; পাসওয়ার্ড থাকলে সেটা লাগে
+      $u = user(); throttle('delme:' . $u['id'], 8, 15);
+      if ($u['pass'] !== '' && !password_verify((string)($in['pass'] ?? ''), $u['pass'])) throw new UserError('পাসওয়ার্ড ঠিক নেই। অ্যাকাউন্ট মোছা হয়নি।');
+      delete_user((int)$u['id']); out(['ok' => 1]);
     case 'logout': q('DELETE FROM tokens WHERE hash=?', [hash('sha256', $_SERVER['HTTP_X_TOKEN'] ?? '')]); out(['ok' => 1]);
     case 'pulse': // খোলা অ্যাপ কয়েক সেকেন্ড পরপর ডাকে, তাই খুব হালকা
       $u = logged(); [$c, $i, $s] = $u ? ['user_id', (int)$u['id'], $u['created_at']] : ['guest', guest() ?? '', date('Y-m-d H:i:s', time() - 30 * 86400)];
       out(['b' => rev(), 'm' => (int)val('SELECT MAX(id) FROM notifications WHERE ' . notes_where($c), notes_args($i, $s)), 'v' => app_ver()]);
     case 'guest': out(guest_state());
     case 'state': out(state(user()));
-    case 'profile': $u = user(); q('UPDATE users SET name=?,addr=? WHERE id=?', [text($in['name'] ?? '', 80, 'নাম লিখুন।'), text($in['addr'] ?? '', 250), $u['id']]); out(['ok' => 1]);
+    case 'profile':
+      $u = user(); $name = text($in['name'] ?? '', 80, 'নাম লিখুন।'); $addr = text($in['addr'] ?? '', 250);
+      if ($u['phone'] === null && trim((string)($in['phone'] ?? '')) !== '') { // গুগল দিয়ে খোলা অ্যাকাউন্টে পরে নিজের নম্বর বসানো
+        $ph = phone($in['phone']); throttle('setph:' . $u['id'], 10, 60);
+        try { q('UPDATE users SET phone=? WHERE id=? AND phone IS NULL', [$ph, $u['id']]); } catch (PDOException $e) { if (dup($e)) throw new UserError('এই নম্বরে আগেই আরেকটা অ্যাকাউন্ট আছে। সেটায় মোবাইল নম্বর আর পাসওয়ার্ড দিয়ে ঢুকে প্রোফাইল থেকে গুগল যুক্ত করুন।'); throw $e; }
+        claim_guest((int)$u['id'], $ph, guest());
+      }
+      q('UPDATE users SET name=?,addr=? WHERE id=?', [$name, $addr, $u['id']]); out(['ok' => 1]);
     case 'seen': $u = user(); q('UPDATE users SET notes_seen=(SELECT COALESCE(MAX(id),0) FROM notifications) WHERE id=?', [$u['id']]); out(['ok' => 1]);
     case 'order': $u = logged(); need('on_shop');
       text($in['name'] ?? '', 80, 'নাম লিখুন।'); $ph = phone($in['phone'] ?? '');

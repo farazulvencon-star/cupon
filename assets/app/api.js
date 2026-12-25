@@ -2,9 +2,13 @@
 // একই ডোমেইনে চললে ফাঁকা রাখুন। মোবাইল অ্যাপের ভেতরে বসালে আপনার ঠিকানা দিন, যেমন 'https://example.com/'
 var SERVER = '';
 var Store = {
-  get: function (k, d) { try { var v = window.Native ? Native.get(k) : localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set: function (k, v) { v = JSON.stringify(v); try { if (window.Native) Native.set(k, v); else localStorage.setItem(k, v); } catch (e) {} }
+  get: function (k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set: function (k, v) { v = JSON.stringify(v); try { localStorage.setItem(k, v); } catch (e) {} }
 };
+// অ্যান্ড্রয়েড অ্যাপের সঙ্গে কথা: android/ ফোল্ডারের MainActivity শুধু নিজের সাইটের মূল পাতায় LuckyApp দেয়
+var SHELL = window.LuckyApp && LuckyApp.postMessage ? LuckyApp : null, shellWait = {}, shellNo = 0;
+if (SHELL) SHELL.onmessage = function (e) { var m = JSON.parse(e.data), w = shellWait[m.id]; delete shellWait[m.id]; if (w) { if (m.err) w[1]({ msg: m.err }); else w[0](m.ok); } };
+function shell(t, d) { return new Promise(function (ok, no) { d.id = ++shellNo; d.t = t; shellWait[d.id] = [ok, no]; SHELL.postMessage(JSON.stringify(d)); }); }
 var EMPTY = { user: null, orders: [], notes: [], coupons: [], sellers: [], points: { total: 0, log: [] }, recharges: [] };
 var D = { boot: Store.get('boot', null), me: Store.get('me', EMPTY), token: Store.get('token', '') };
 // লগইন ছাড়া এই ফোনকে চেনার গোপন চাবি: এতেই নিজের অর্ডার আর নোটিফিকেশন আসে

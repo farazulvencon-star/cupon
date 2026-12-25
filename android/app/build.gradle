@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.vencon.lucky'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.vencon.lucky' // Play Store-এ একবার দিলে আর বদলানো যায় না
+        minSdk 24
+        targetSdk 36
+        versionCode 1 // প্রতিবার নতুন ভার্সন দিলে ১ বাড়াতে হয়
+        versionName '1.0'
+        buildConfigField 'String', 'SITE', '"https://cupon.vencon.com.bd/"'
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        test { storeFile file('test.keystore'); storePassword 'android'; keyAlias 'test'; keyPassword 'android' } // শুধু পরীক্ষার জন্য, গোপন না
+        if (System.getenv('KEYSTORE_FILE')) release { // আসল চাবি কখনো এই ফোল্ডারে রাখবেন না
+            storeFile file(System.getenv('KEYSTORE_FILE')); storePassword System.getenv('KEYSTORE_PASS'); keyAlias System.getenv('KEY_ALIAS'); keyPassword System.getenv('KEY_PASS')
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.test'; signingConfig signingConfigs.test; resValue 'string', 'app_name', 'Lucky Test' }
+        release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'; signingConfig signingConfigs.findByName('release'); resValue 'string', 'app_name', 'Lucky' }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+}
