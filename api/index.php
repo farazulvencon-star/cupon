@@ -30,7 +30,7 @@ function ints(array $r, array $keys): array { foreach ($keys as $k) if ($r[$k] !
 
 function shown(array $r, bool $won): array { [$r['title'], $r['prize']] = prize_label($r['title'], $r['prize'], $r['matches'], $won); return $r; }
 // তথ্যের চিহ্ন: প্যানেলের বদল, আর যে ড্রয়ের ফল অ্যাপে দেখানোর সময় হয়েছে
-function rev(): string { return setting('rev') . '-' . val("SELECT MAX(run_at) FROM draws WHERE status='done' AND run_at<=?", [date('Y-m-d H:i:s', time() - DRAW_DELAY)]); }
+function rev(): string { return setting('rev') . '-' . val("SELECT MAX(run_at) FROM draws WHERE status='done' AND (opens IS NULL OR opens<=?)", [now()]); }
 // অ্যাপের কোডের চিহ্ন: নতুন আপডেট এলে বদলায়
 function app_ver(): string { $r = dirname(__DIR__); $h = ''; foreach (['index.html', 'assets/app/app.js', 'assets/app/api.js', 'assets/app/art.js', 'assets/app/style.css', 'assets/app/banner.css'] as $f) $h .= @md5_file("$r/$f"); return substr(md5($h), 0, 12); }
 function boot(): array {
@@ -55,11 +55,11 @@ function boot(): array {
 // ড্রয়ের ফল সবাই দেখতে পারে; মোবাইল নম্বরের মাঝখান ঢাকা থাকে
 // মঞ্চে অ্যানিমেশন শেষ হওয়ার আগে অ্যাপে যেন ফল ফাঁস না হয়
 function draws(): array {
-  $l = $all = []; $open = date('Y-m-d H:i:s', time() - DRAW_DELAY);
-  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no,run_at FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 120") as $d) $all[] = $d;
+  $l = $all = [];
+  if (setting('on_draw') === '1') foreach (rows("SELECT id,title,draw_date,status,winning_no,run_at,opens FROM draws ORDER BY status='ready' DESC,draw_date DESC,id DESC LIMIT 120") as $d) $all[] = $d;
   $won = []; if ($all) foreach (rows('SELECT * FROM draw_winners WHERE draw_id IN (' . implode(',', array_fill(0, count($all), '?')) . ') ORDER BY matches DESC,id', array_column($all, 'id')) as $w) $won[$w['draw_id']][] = $w;
   foreach ($all as $d) {
-    $d['id'] = (int)$d['id']; $wait = $d['status'] === 'done' && $d['run_at'] > $open;
+    $d['id'] = (int)$d['id']; $wait = $d['status'] === 'done' && $d['opens'] !== null && $d['opens'] > now(); unset($d['opens']);
     if ($wait) { $d['status'] = 'ready'; $d['winning_no'] = $d['run_at'] = null; $d['winners'] = []; $l[] = $d; continue; }
     $d['winners'] = array_map(fn($w) => shown(['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize']], true),
       array_slice($won[$d['id']] ?? [], 0, 100));

@@ -454,6 +454,20 @@ function make_number(array $cards, int $target, int $low): string {
   }
   return $num;
 }
+// প্রতিটি সংখ্যার পর কতজন ও কয়টি কার্ড টিকে আছে, আর তাদের কয়েকজন: [জন, কার্ড, [কুপন আইডি]]; ০ নম্বর ঘরে শুরুর হিসাব
+function draw_steps(array $pool, string $num): array {
+  $p = $n = $ids = array_fill(0, 11, []);
+  foreach ($pool as $c) for ($k = 0, $m = match_run($c['card_no'], $num); $k <= $m; $k++) { $p[$k][$c['phone']] = 1; $n[$k][] = 1; if ($k && count($ids[$k]) < 40) $ids[$k][] = $c['id']; }
+  return array_map(fn($k) => [count($p[$k]), count($n[$k]), $ids[$k]], range(0, 10));
+}
+// মঞ্চে দেখানো শেষ: ফল আর বিজয়ীর খবর এখন অ্যাপে যাবে
+function open_draw(int $id): void {
+  tx(function () use ($id) {
+    $d = row("SELECT * FROM draws WHERE id=? AND status='done' AND opens IS NOT NULL FOR UPDATE", [$id]); if (!$d) return;
+    q('UPDATE draws SET opens=NULL WHERE id=?', [$id]);
+    if ($d['opens'] > now()) q("UPDATE notifications SET created_at=? WHERE link='draws' AND created_at>? AND (user_id IS NOT NULL OR guest IS NOT NULL) AND body LIKE ?", [date('Y-m-d H:i:s', time() - DRAW_DELAY), now(), addcslashes($d['title'], '%_\\') . ': %']);
+  });
+}
 function run_draw(int $id, int $adminId): void {
   @set_time_limit(120);
   tx(function () use ($id, $adminId) {
@@ -462,7 +476,7 @@ function run_draw(int $id, int $adminId): void {
     $plan = raffle_plan(raffle_base($d['title'])); if (!$plan) throw new UserError('এই র‍্যাফেলের ছক বসানো নেই। প্যানেলে লাকি ড্র থেকে আগে ছক বসান।');
     $target = plan_target($plan, raffle_no($d['title'])); $all = prizes(); $used = array_keys(array_filter($plan['wins'])); $rules = array_values(array_intersect_key($all, array_flip($used)));
     $pool = rows('SELECT c.id,c.card_no,c.user_id,c.guest,c.holder_name name,c.holder_phone phone ' . pool_sql() . ' ORDER BY c.id', [now()]);
-    if (!$pool) throw new UserError('ড্র করার মতো কোনো চালু কার্ড নেই।');
+    if (!$pool) throw new UserError('ড্র করার মতো কোনো চালু কার্ড নেই।'); $last = (int)val('SELECT COALESCE(MAX(id),0) FROM notifications');
     $num = make_number(array_column($pool, 'card_no'), $target, $used ? min($used) : 1); $max = 0;
     foreach ($pool as $c) {
       $m = match_run($c['card_no'], $num); $max = max($max, $m); if (!$target || $m < $target) continue; $p = $all[$target]; // জেতে শুধু এই ড্রয়ে বসানো পুরস্কার
@@ -470,7 +484,8 @@ function run_draw(int $id, int $adminId): void {
         [$id, $c['id'], $c['user_id'], $c['card_no'], $c['name'], $c['phone'], $m, $p['title'], $p['prize']]);
       if ($c['user_id'] || $c['guest']) notify($c['user_id'] ? (int)$c['user_id'] : null, 'অভিনন্দন! আপনি জিতেছেন', $d['title'] . ': ' . implode(', ', array_filter(prize_label($p['title'], $p['prize'], $m, true))) . '। কার্ড ' . $c['card_no'], 'draws', $c['guest']);
     }
-    q("UPDATE draws SET status='done',winning_no=?,target=?,best=?,eligible=?,rules=?,admin_id=?,run_at=? WHERE id=?",
-      [$num, $target, $max, count($pool), json_encode($rules, JSON_UNESCAPED_UNICODE), $adminId, now(), $id]);
+    q("UPDATE draws SET status='done',winning_no=?,target=?,best=?,eligible=?,rules=?,admin_id=?,run_at=?,steps=?,opens=? WHERE id=?",
+      [$num, $target, $max, count($pool), json_encode($rules, JSON_UNESCAPED_UNICODE), $adminId, now(), json_encode(draw_steps($pool, $num)), date('Y-m-d H:i:s', time() + DRAW_HOLD), $id]);
+    q("UPDATE notifications SET created_at=? WHERE link='draws' AND created_at>=? AND id>? AND body LIKE ?", [date('Y-m-d H:i:s', time() + DRAW_HOLD), date('Y-m-d H:i:s', time() - 60), $last, addcslashes($d['title'], '%_\\') . ': %']);
   });
 }

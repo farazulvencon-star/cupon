@@ -113,7 +113,7 @@ CREATE TABLE raffle_plans (
 CREATE TABLE draws (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, title VARCHAR(120) NOT NULL, draw_date DATE NOT NULL,
   status VARCHAR(8) NOT NULL DEFAULT 'ready', winning_no CHAR(10) NULL, target TINYINT UNSIGNED NULL, best TINYINT UNSIGNED NULL,
-  eligible INT UNSIGNED NULL, rules TEXT NULL, admin_id INT UNSIGNED NULL, run_at DATETIME NULL
+  eligible INT UNSIGNED NULL, rules TEXT NULL, admin_id INT UNSIGNED NULL, run_at DATETIME NULL, steps MEDIUMTEXT NULL, opens DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE draw_winners (
@@ -165,7 +165,7 @@ CREATE TABLE audit (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO settings (k,v) VALUES
-('schema','20'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
+('schema','21'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
 ('delivery_fee','0'),('coupon_days','90'),('coupon_title','কুপন কার্ড আছে?'),('coupon_text','কুপন নম্বর দিয়ে লাকি ড্রয়ের ১০ সংখ্যার কার্ড নম্বর নিন।'),
 ('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('on_points','1'),('ref_buy','1'),('on_recharge','1'),('on_tutorial','1'),('bkash_how','সেন্ড মানি'),('recharge_note','টাকা মিলে গেলে ৩০ মিনিটের মধ্যে রিচার্জ পাবেন।'),('exclude_winners','1');
 INSERT INTO draw_rules (matches,title,prize,chance) VALUES (10,'প্রথম পুরস্কার','',1),(9,'দ্বিতীয় পুরস্কার','',5),(8,'তৃতীয় পুরস্কার','',20);

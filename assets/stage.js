@@ -35,7 +35,7 @@ function sprite(d) {
 function size() {
   dpr = Math.min(devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr;
   var b = $('#machine').getBoundingClientRect(), port = W < H, old = M.r, h = b.height;
-  M.r = Math.max(50, Math.min(h * .405, W * (port ? .4 : .19))); M.x = b.left + b.width / 2; M.y = b.top + Math.max(M.r + 6, (h - M.r * 2.4) / 2 + M.r);
+  M.r = Math.max(50, Math.min(h * .405, W * (port ? .4 : B.contains('list') ? .13 : .19))); M.x = b.left + b.width / 2; M.y = b.top + Math.max(M.r + 6, (h - M.r * 2.4) / 2 + M.r);
   sprR = M.r * .118; for (var i = 0; i < 10; i++) spr[i] = sprite(i);
   balls.forEach(function (p) { p.x *= M.r / old; p.y *= M.r / old; });
 }
@@ -89,7 +89,7 @@ function frame(n) {
 /* ---------- ড্রয়ের ধাপ ---------- */
 var slots = [].slice.call(document.querySelectorAll('#slots i')), say = function (t) { $('#say').textContent = t; };
 var NTH = ['প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ', 'পঞ্চম', 'ষষ্ঠ', 'সপ্তম', 'অষ্টম', 'নবম', 'শেষ'];
-function reset() { slots.forEach(function (s) { s.className = ''; s.textContent = ''; }); $('#win').textContent = ''; $('#win').className = ''; B.remove('done', 'hot'); conf = []; if (balls.length < N) fill(); say(''); }
+function reset() { slots.forEach(function (s) { s.className = ''; s.textContent = ''; }); $('#win').textContent = ''; $('#win').className = ''; $('#live').textContent = ''; B.remove('done', 'hot', 'list'); conf = []; if (balls.length < N) fill(); say(''); }
 function drop(i, d) {
   return new Promise(function (ok) {
     var b = slots[i].getBoundingClientRect(), best = 0; balls.forEach(function (p, k) { if (p.y > balls[best].y) best = k; }); if (balls.length) balls.splice(best, 1);
@@ -100,12 +100,44 @@ function drop(i, d) {
   });
 }
 async function count() { for (var k = 3; k; k--) { var c = $('#count'); c.className = ''; c.textContent = bn(k); void c.offsetWidth; c.className = 'go'; tone(k > 1 ? 440 : 660, 0, .3, .35); await wait(900); } $('#count').textContent = ''; }
+// এক চাপে একটা নম্বর; প্রতিটার পর কারা টিকে আছে সেই তালিকা
+var go = null;
+function press1(label, hint) {
+  return new Promise(function (ok) {
+    var b = $('#step'); b.textContent = label; b.hidden = false; $('#skip').hidden = true; say(B.contains('fs') ? '' : hint || ''); size(); wake(); var v = $('#live'); if (v.scrollHeight > v.clientHeight + 1) refit();
+    go = function () { go = null; b.hidden = true; $('#skip').hidden = false; speed = 1; size(); ok(); };
+  });
+}
 async function show(r) {
-  B.add('hot'); power = 1; mixing(true); say('মেশিন ঘুরছে…'); await wait(1600);
+  var st = r.steps && r.steps.length === 11 ? r.steps : null; B.add('hot'); if (st) { B.add('list'); board(r, 0); } size();
   for (var i = 0; i < 10; i++) {
-    slots[i].className = 'next'; say(NTH[i] + ' সংখ্যা'); var t = i < 7 ? 1000 : i === 7 ? 1600 : i === 8 ? 2200 : 3600; if (i > 6 && speed === 1) roll(t / 1000); await wait(t); await drop(i, +r.number[i]); await wait(450);
+    if (i) await press1('পরের নম্বর (' + bn(i + 1) + '/১০)', bn(i) + 'টি নম্বর উঠেছে');
+    power = 1; mixing(true); slots[i].className = 'next'; say(NTH[i] + ' সংখ্যা'); var t = i === 0 ? 2200 : i < 7 ? 1500 : i === 7 ? 2000 : i === 8 ? 2600 : 3800; if (i > 6) roll(t / 1000); await wait(t); await drop(i, +r.number[i]); power = .16; mixing(false);
+    if (st) { await wait(450); await out1(r, i + 1); board(r, i + 1); }
   }
-  power = .16; mixing(false); say('ড্র নম্বর সম্পূর্ণ'); await wait(1500); B.add('done'); await winners(r);
+  await press1('ফলাফল দেখুন', 'ড্র নম্বর সম্পূর্ণ'); B.remove('list'); B.add('done'); size(); await winners(r);
+}
+// যারা এই নম্বরে বাদ পড়ল তাদের কার্ড লাল হয়ে সরে যায়
+async function out1(r, k) {
+  var n = 0; [].forEach.call(document.querySelectorAll('#live .mini'), function (e) { if (e.dataset.c.slice(0, k) !== r.number.slice(0, k)) { e.classList.add('gone'); n++; } });
+  if (r.steps[k - 1].p > r.steps[k].p) tone(300, 0, .35, .22, 'sawtooth', 120); if (n) await wait(1100);
+}
+var seen = null; // পর্দার মাপ বদলালে তালিকা আবার মাপমতো বসে
+function refit() { if (seen && B.contains('list') && !$('.mini.gone')) board(seen[0], seen[1]); }
+function board(r, k) {
+  seen = [r, k];
+  var s = r.steps[k], was = k ? r.steps[k - 1] : s, box = $('#live'), n = k, hd = el('div', 'cnt'), d; box.textContent = '';
+  d = el('div', 'in'); d.appendChild(el('b', '', bn(s.p))); d.appendChild(el('span', '', k ? 'জন টিকে আছে' : 'জন অংশ নিচ্ছে')); hd.appendChild(d);
+  if (k) { d = el('div', 'off'); d.appendChild(el('b', '', bn(was.p - s.p))); d.appendChild(el('span', '', 'জন বাদ গেল')); hd.appendChild(d); }
+  box.appendChild(hd);
+  if (!k) { box.appendChild(el('p', 'hint', 'মোট ' + bn(s.c) + 'টি কার্ড। প্রতিটা নম্বরের পর যাদের কার্ড মিলবে, তারাই থাকবে।')); return; }
+  while (n && !r.steps[n].p) n--;
+  if (n < k) box.appendChild(el('p', 'hint', n ? 'আর কেউ টিকে নেই। সবচেয়ে দূর পর্যন্ত, ' + bn(n) + 'টি নম্বর মিলিয়ে গিয়েছিল:' : 'প্রথম নম্বরেই সবাই বাদ পড়েছে।')); if (!n) return;
+  if (n === k && s.c > s.p) box.appendChild(el('p', 'hint', 'তাদের ' + bn(s.c) + 'টি কার্ড'));
+  var l = r.steps[n].l, ls = el('div', 'minis' + (l.length < 4 ? ' few' : '') + (n < k ? ' old' : '')); box.appendChild(ls);
+  l.forEach(function (w, i) { var m = el('div', 'mini'), e = el('em'); m.dataset.c = w.card; m.style.animationDelay = Math.min(i * .04, .6) + 's'; m.appendChild(el('b', '', w.name)); m.appendChild(el('small', '', w.phone)); w.card.split('').forEach(function (c, x) { e.appendChild(el('i', x < n ? 'hit' : '', c)); }); m.appendChild(e); ls.appendChild(m); });
+  var more = el('p', 'more'), fit = function () { more.textContent = r.steps[n].c > ls.children.length ? 'আরও ' + bn(r.steps[n].c - ls.children.length) + 'টি কার্ড' : ''; }; box.appendChild(more); fit();
+  while (ls.children.length > 1 && box.scrollHeight > box.clientHeight + 1) { ls.lastChild.remove(); fit(); } // পর্দায় যতগুলো ধরে
 }
 function ticket(w, delay) {
   var t = el('div', 'tk'); t.style.animationDelay = delay + 's'; t.appendChild(el('b', '', w.name)); t.appendChild(el('small', '', w.phone)); var e = el('em');
@@ -129,32 +161,33 @@ function post(act) {
   var f = new FormData(); f.append('do', act); f.append('csrf', C.csrf);
   return fetch(location.href, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); return j; }); }, function () { throw new Error('সার্ভারে পৌঁছানো যায়নি। পাতাটা রিফ্রেশ করে দেখুন ড্র হয়েছে কি না।'); });
 }
-function ui(run) { busy = run; $('#go').hidden = run || (!!result && !C.demo); $('#again').hidden = run || !result; $('#next').hidden = run || !result || C.demo; $('#skip').hidden = !run; size(); }
+function ui(run) { busy = run; $('#go').hidden = run || (!!result && !C.demo); $('#again').hidden = run || !result; $('#next').hidden = run || !result || C.demo; $('#step').hidden = true; $('#skip').hidden = !run; size(); }
 async function play(get) {
   if (busy) return; audio(); speed = 1; reset(); ui(true);
-  try { var both = await Promise.all([get(), count()]); result = both[0]; await show(result); }
+  try { var both = await Promise.all([get(), count()]); result = both[0]; await show(result); if (!C.demo) await post('shown').then(function (x) { C.held = false; return x; }).catch(function () { return wait(2500).then(function () { return post('shown'); }); }).catch(function () { say('ফল অ্যাপে পাঠানো যায়নি। ইন্টারনেট দেখে "আবার দেখান" চাপুন, নইলে এক ঘণ্টা পর নিজে যাবে।'); }); }
   catch (e) { power = .16; mixing(false); reset(); say(e.message || 'সমস্যা হয়েছে। আবার চেষ্টা করুন।'); }
-  speed = 1; ui(false); wake();
+  speed = 1; go = null; ui(false); wake();
 }
-$('#go').onclick = function () { play(function () { return post(C.demo ? 'demo' : 'run').then(function (r) { if (!C.demo) setTimeout(function () { fetch('../api/?a=pulse', { method: 'POST', body: '{}' }).catch(function () {}); }, 104000); return r; }); }); }; // অ্যাপে ফল আসার সময় হলে বিজয়ীর ফোনেও খবর যায়
+$('#go').onclick = function () { play(function () { return post(C.demo ? 'demo' : 'run'); }); };
+$('#step').onclick = function () { if (go) go(); };
 $('#again').onclick = function () { play(function () { return Promise.resolve(result); }); };
 $('#next').onclick = function () { var b = this; b.disabled = true; post('next').then(function (r) { // পাতা না বদলে, যাতে ফুলস্ক্রিন থেকে যায়
-    b.disabled = false; history.replaceState(null, '', 'stage.php?id=' + r.id); document.title = r.title; result = null; C.pool = r.pool; reset(); ui(false); idle();
+    b.disabled = false; history.replaceState(null, '', 'stage.php?id=' + r.id); document.title = r.title; result = null; C.held = false; C.pool = r.pool; reset(); ui(false); idle();
   }, function (e) { b.disabled = false; say(e.message); }); };
 $('#skip').onclick = function () { speed = 6; };
 $('#mute').onclick = function () { muted = !muted; if (out) out.gain.value = muted ? 0 : .5; $('#mute').setAttribute('aria-pressed', muted); $('#mute').textContent = muted ? 'শব্দ চালু' : 'শব্দ বন্ধ'; };
 $('#full').onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); };
 var qt; function wake() { B.remove('quiet'); clearTimeout(qt); qt = setTimeout(function () { if (busy) B.add('quiet'); }, 2500); } // ড্র চলার সময় বাটন ও মাউস লুকায়
-addEventListener('mousemove', wake); addEventListener('touchstart', wake); addEventListener('resize', size);
+addEventListener('mousemove', wake); addEventListener('touchstart', wake); addEventListener('resize', function () { size(); refit(); });
 
 function idle() {
-  say(C.demo ? 'শব্দ ও পর্দা ঠিক আছে কি না দেখে নিন' : result ? 'এই ড্র হয়ে গেছে' : C.pool ? '' : 'ড্র করার মতো কোনো চালু কার্ড নেই');
+  say(C.demo ? 'শব্দ ও পর্দা ঠিক আছে কি না দেখে নিন' : result ? C.held ? 'এই ড্র মাঝপথে থেমেছিল। "আবার দেখান" চেপে শুরু থেকে দেখান, তারপর ফল অ্যাপে যাবে।' : 'এই ড্র হয়ে গেছে' : C.pool ? '' : 'ড্র করার মতো কোনো চালু কার্ড নেই');
   $('#go').disabled = !C.demo && !result && !C.pool;
 }
 
 /* কিবোর্ড: Space বা Enter দিয়ে শুরু, ড্র হয়ে গেলে আবার দেখান */
 function press(id) { var b = $(id); if (!b.hidden && !b.disabled) b.click(); }
-function main() { if (busy) return; if (result && !C.demo) press('#again'); else press('#go'); }
+function main() { if (go) return go(); if (busy) return; if (result && !C.demo) press('#again'); else press('#go'); }
 document.addEventListener('keydown', function (e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return; var k = e.key.toLowerCase(), enter = k === ' ' || k === 'enter';
   if (enter && !B.contains('fs') && document.activeElement.closest('.tools')) return; // নিচের ছোট বাটন ট্যাব দিয়ে ধরা থাকলে সেটাই চলবে
@@ -165,7 +198,7 @@ document.addEventListener('keyup', function (e) { if (e.key === ' ' && !document
 // টাচ স্ক্রিনে কিবোর্ড নেই, তাই ফুলস্ক্রিনে পর্দায় ছুঁলেও চলে
 document.addEventListener('click', function (e) { if (e.pointerType === 'touch' && B.contains('fs') && !e.target.closest('button,a')) main(); });
 var fsq = matchMedia('(display-mode: fullscreen)'); // F11 দিয়ে করলেও ধরে
-function full() { var on = !!document.fullscreenElement || fsq.matches; if (on !== B.contains('fs')) { B.toggle('fs', on); if (on && document.activeElement) document.activeElement.blur(); } $('#full').textContent = on ? 'ছোট করুন' : 'ফুলস্ক্রিন'; setTimeout(size, 60); }
+function full() { var on = !!document.fullscreenElement || fsq.matches; if (on !== B.contains('fs')) { B.toggle('fs', on); if (on && document.activeElement) document.activeElement.blur(); } $('#full').textContent = on ? 'ছোট করুন' : 'ফুলস্ক্রিন'; setTimeout(function () { size(); refit(); }, 60); }
 document.addEventListener('fullscreenchange', full); if (fsq.addEventListener) fsq.addEventListener('change', full); full();
 
 size(); ui(false); idle();

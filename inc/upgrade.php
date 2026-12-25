@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 20;
+const SCHEMA = 21;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -113,6 +113,11 @@ function upgrade_db(): void {
     try { q('SELECT pushed FROM notifications LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec('ALTER TABLE notifications ADD COLUMN pushed TINYINT(1) NOT NULL DEFAULT 0'); }
     try { db()->exec('CREATE INDEX k_pushed ON notifications (pushed, id)'); } catch (PDOException $e) {} // আগেই থাকলে সমস্যা নেই
     q('UPDATE notifications SET pushed=1'); q("INSERT INTO settings (k,v) VALUES ('schema','20') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 21) { // মঞ্চে এক চাপে এক নম্বর: কে কতদূর টিকল, আর দেখানো শেষ না হওয়া পর্যন্ত অ্যাপে ফল বন্ধ
+    foreach (['steps MEDIUMTEXT NULL', 'opens DATETIME NULL'] as $c)
+      try { q('SELECT ' . strtok($c, ' ') . ' FROM draws LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE draws ADD COLUMN $c"); }
+    q("INSERT INTO settings (k,v) VALUES ('schema','21') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}

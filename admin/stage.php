@@ -8,10 +8,14 @@ require __DIR__ . '/../inc/upgrade.php';
 require __DIR__ . '/../inc/push.php';
 
 // দর্শকের সামনে দেখানো হয়, তাই মোবাইল নম্বরের মাঝখান ঢাকা থাকে
+function hide_phone(string $p): string { return substr($p, 0, 3) . '*****' . substr($p, -3); }
 function stage_result(int $id): array {
   $d = row('SELECT * FROM draws WHERE id=?', [$id]);
-  return ['number' => $d['winning_no'], 'eligible' => (int)$d['eligible'], 'best' => (int)$d['best'], 'winners' => array_map(fn($w) => ['card' => $w['card_no'], 'name' => $w['name'],
-    'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'm' => (int)$w['matches'], 'hit' => match_cells($w['card_no'], $d['winning_no'], (int)$w['matches']), 'title' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[0], 'prize' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[1]], rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id', [$id]))];
+  $st = json_decode((string)$d['steps'], true) ?: []; $ids = array_values(array_unique(array_merge([], ...array_column($st, 2)))); $by = [];
+  foreach (array_chunk($ids, 200) as $x) foreach (rows('SELECT id,card_no,holder_name,holder_phone FROM coupons WHERE id IN (' . implode(',', array_fill(0, count($x), '?')) . ')', $x) as $c) $by[$c['id']] = ['card' => $c['card_no'], 'name' => $c['holder_name'], 'phone' => hide_phone((string)$c['holder_phone'])];
+  $st = array_map(fn($s) => ['p' => $s[0], 'c' => $s[1], 'l' => array_values(array_filter(array_map(fn($i) => $by[$i] ?? null, $s[2])))], $st);
+  return ['steps' => $st, 'number' => $d['winning_no'], 'eligible' => (int)$d['eligible'], 'best' => (int)$d['best'], 'winners' => array_map(fn($w) => ['card' => $w['card_no'], 'name' => $w['name'],
+    'phone' => hide_phone($w['phone']), 'm' => (int)$w['matches'], 'hit' => match_cells($w['card_no'], $d['winning_no'], (int)$w['matches']), 'title' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[0], 'prize' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[1]], rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id', [$id]))];
 }
 // মহড়া: বানানো নাম ও নম্বর, কিছু সেভ হয় না
 function stage_demo(): array {
@@ -20,7 +24,11 @@ function stage_demo(): array {
     $c = number_like($num, (int)$r['matches']);
     $w[] = ['card' => $c, 'name' => 'নমুনা নাম ' . bn(count($w) + 1), 'phone' => '017*****' . random_int(100, 999), 'm' => (int)$r['matches'], 'hit' => match_cells($c, $num, 0), 'title' => prize_label($r['title'], $r['prize'], (int)$r['matches'], true)[0], 'prize' => prize_label($r['title'], $r['prize'], (int)$r['matches'], true)[1]];
   }
-  return ['number' => $num, 'eligible' => 250, 'best' => 10, 'winners' => $w];
+  $all = array_map(fn($x) => ['card' => $x['card'], 'name' => $x['name'], 'phone' => $x['phone']], $w);
+  for ($i = count($all); $i < 250; $i++) { for ($m = 0; $m < 6 && random_int(0, 99) < 45; $m++); $all[] = ['card' => number_like($num, $m), 'name' => 'নমুনা নাম ' . bn($i + 1), 'phone' => '017*****' . random_int(100, 999)]; }
+  shuffle($all);
+  $st = []; for ($k = 0; $k <= 10; $k++) { $l = array_values(array_filter($all, fn($x) => match_run($x['card'], $num) >= $k)); $st[] = ['p' => count($l), 'c' => count($l), 'l' => $k ? array_slice($l, 0, 40) : []]; }
+  return ['steps' => $st, 'number' => $num, 'eligible' => 250, 'best' => 10, 'winners' => $w];
 }
 
 try {
@@ -34,6 +42,7 @@ try {
     register_shutdown_function(function () { try { if (db()->inTransaction()) db()->rollBack(); bump(); push_later(); } catch (Throwable $e) { error_log((string)$e); } }); // কাজ শেষ হওয়ার পর খোলা অ্যাপগুলোকে জানায়
     if (!$d) throw new UserError('ড্র পাওয়া যায়নি।');
     if ($do === 'run') { run_draw($id, (int)$me['id']); logit('ড্র সম্পন্ন: ' . $d['title']); $out(stage_result($id)); }
+    if ($do === 'shown') { open_draw($id); $out(['ok' => 1]); }
     if ($do === 'next') { // একই নামে পরের ড্র: "মেগা ড্র" -> "মেগা ড্র (২)"
       [$new, $t] = next_round(raffle_base($d['title'])); $out(['id' => $new, 'title' => $t, 'pool' => pool_count()]);
     }
@@ -41,7 +50,7 @@ try {
   } catch (UserError $e) { $out(['error' => $e->getMessage()], 422); }
 
   $demo = !$d; if ($id && !$d) go('?p=draws');
-  $data = ['csrf' => csrf(), 'demo' => $demo, 'pool' => $demo ? 0 : pool_count(), 'result' => $d && $d['status'] === 'done' ? stage_result($id) : null];
+  $data = ['csrf' => csrf(), 'demo' => $demo, 'pool' => $demo ? 0 : pool_count(), 'held' => $d && $d['opens'] !== null && $d['opens'] > now(), 'result' => $d && $d['status'] === 'done' ? stage_result($id) : null];
 } catch (PDOException $e) { error_log((string)$e); http_response_code(500); exit('ডাটাবেজে সমস্যা হয়েছে।'); }
 ?><!DOCTYPE html>
 <html lang="bn">
@@ -64,16 +73,18 @@ try {
   <section id="mid">
     <div id="machine"></div>
     <div id="count" aria-hidden="true"></div>
+    <div id="live" aria-live="polite"></div>
     <div id="win" aria-live="polite"></div>
   </section>
   <div id="slots"><?php for ($i = 0; $i < 10; $i++): ?><i></i><?php endfor ?></div>
   <p id="say" role="status"></p>
   <nav>
     <button id="go" class="big">ড্র শুরু করুন</button>
+    <button id="step" class="big" hidden></button>
     <button id="again" hidden>আবার দেখান</button>
     <button id="next" hidden>পরের ড্র</button>
   </nav>
-  <p class="keys"><kbd>Space</kbd> শুরু বা আবার দেখান <kbd>N</kbd> পরের ড্র <kbd>F</kbd> ফুলস্ক্রিন <kbd>M</kbd> শব্দ <kbd>S</kbd> দ্রুত</p>
+  <p class="keys"><kbd>Space</kbd> শুরু ও পরের নম্বর <kbd>N</kbd> পরের ড্র <kbd>F</kbd> ফুলস্ক্রিন <kbd>M</kbd> শব্দ <kbd>S</kbd> দ্রুত</p>
 </main>
 <div class="tools"><button id="skip" hidden>দ্রুত</button><button id="mute" aria-pressed="false">শব্দ বন্ধ</button><button id="full">ফুলস্ক্রিন</button><a href="./?p=draws">প্যানেল</a></div>
 </body>

@@ -78,3 +78,23 @@ header{transition:transform .5s}
 @media(hover:none),(max-width:900px){.keys{display:none}}
 /* ফুলস্ক্রিনে কোনো বাটন নয়, শুধু ড্র */
 .fs nav,.fs .tools,.fs .keys{display:none!important}.fs{cursor:none}
+
+/* প্রতিটা নম্বরের পর কারা টিকে আছে */
+#live{position:absolute;display:none;flex-direction:column;align-items:center;overflow:hidden;z-index:4;left:0;right:0;top:44%;bottom:0}#live>:first-child{margin-top:auto}#live>:last-child{margin-bottom:auto}
+body.list #live{display:flex}body.list #machine{bottom:57%}
+.cnt{display:flex;gap:calc(var(--u)*2 + 10px);justify-content:center;flex:none}.cnt div{display:flex;align-items:baseline;gap:.35em;font-size:calc(var(--u)*1.7 + 8px);font-weight:700}.cnt b{font-size:2.3em;line-height:1.05;font-weight:800}.cnt .in b{color:var(--gold)}.cnt .off{color:#FFC9C4}.cnt .off b{color:#FF9187}
+.hint{flex:none;font-size:calc(var(--u)*1.1 + 8px);color:#CDEBFC;margin:2px 0 6px}
+.minis{display:grid;grid-template-columns:repeat(3,auto);gap:calc(var(--u)*.6 + 3px);flex:none;margin-top:4px}.minis.few{grid-template-columns:auto}
+.mini{--z:calc(var(--u)*.95 + 6.5px);background:#FFFBEF;color:var(--night);border-radius:10px;padding:.35em .7em .45em;font-size:var(--z);display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.6em;align-items:baseline;text-align:left;animation:mi .35s ease-out both}.few .mini{--z:calc(var(--u)*1.7 + 8px)}
+.mini b{font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:10em}.mini small{font-size:.8em;color:#4C687A;white-space:nowrap}
+.mini em{grid-column:1/-1;font-style:normal;display:flex;gap:.1em;font-weight:750;font-variant-numeric:tabular-nums}.mini em i{font-style:normal;width:1.22em;line-height:1.45em;text-align:center;border-radius:.25em;color:#6D818E}.mini em i.hit{background:var(--gold);color:var(--night)}
+.old .mini{opacity:.72}.mini.gone{animation:out 1s ease-in forwards;background:#FFD9D5}
+#live .more{flex:none;min-height:1.5em;padding-top:4px;font-size:calc(var(--u)*1.2 + 8px)}
+@keyframes mi{from{opacity:0;transform:translateY(10px)}}@keyframes out{35%{opacity:1;transform:none}100%{opacity:0;transform:scale(.8)}}
+@media(max-aspect-ratio:1/1){.minis{grid-template-columns:repeat(2,auto)}}
+@media(min-aspect-ratio:1/1){#live{left:48%;right:0;top:0}body.list #machine{left:20%;right:52%;bottom:0}body.list .demo{right:auto;left:3vw;top:auto;bottom:44px}body:not(.fs) #win.one .tk{--z:calc(var(--u)*2 + 6px)}body:not(.fs) #win h2{font-size:calc(var(--u)*3.2 + 9px)}body:not(.fs) #win h2+p{margin-bottom:4px}body.list header{transform:scale(.62);transform-origin:0 0}}
+@media(prefers-reduced-motion:reduce){.mini,.mini.gone{animation-duration:.01s}}
+/* নম্বর তোলার সময় বাটনের জায়গা সবসময় খালি থাকে, যাতে পর্দা না লাফায় */
+body.list nav .big{font-size:calc(var(--u)*1.7 + 7px)}
+body.list:not(.fs) nav{display:flex!important;min-height:calc((var(--u)*1.7 + 7px)*2.75)}
+.cnt span{white-space:nowrap}@media(max-aspect-ratio:1/1){.cnt div{font-size:calc(var(--u)*1.5 + 6px)}}
