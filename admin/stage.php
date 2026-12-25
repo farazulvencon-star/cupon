@@ -61,7 +61,7 @@ try {
 <script src="../assets/stage.js?v=<?= filemtime(__DIR__ . '/../assets/stage.js') ?>" defer></script>
 </head>
 <body data-stage="<?= h(json_encode($data, JSON_UNESCAPED_UNICODE)) ?>">
-<div class="fog" aria-hidden="true"></div><div class="beam" aria-hidden="true"></div><div class="beam" aria-hidden="true"></div><div id="shade"></div><div id="orb" aria-hidden="true"><b></b></div>
+<div class="fog" aria-hidden="true"></div><div class="beam" aria-hidden="true"></div><div class="beam" aria-hidden="true"></div><div id="shade"></div><div id="cands" aria-hidden="true"><?php for ($i = 0; $i < 10; $i++): ?><i><b><?= $i ?></b><small></small></i><?php endfor ?></div>
 <div class="bulbs t" aria-hidden="true"></div><div class="bulbs b" aria-hidden="true"></div>
 <canvas id="cv" aria-hidden="true"></canvas>
 <main>

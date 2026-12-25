@@ -86,17 +86,23 @@ header{transition:transform .5s}
 /* ফুলস্ক্রিনে কোনো বাটন নয়, শুধু ড্র */
 .fs nav,.fs .tools,.fs .keys{display:none!important}.fs{cursor:none}
 
-/* রহস্যময় বল */
-#orb{position:fixed;left:0;top:0;z-index:6;width:calc(var(--u)*20);height:calc(var(--u)*20);display:none;pointer-events:none;will-change:transform}
-#orb.veil,#orb.open{display:block}
-#orb b{position:absolute;inset:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font:600 calc(var(--u)*11)/1 Osw,sans-serif}
-#orb.veil b{color:#fff;background:radial-gradient(circle at 34% 26%,#FFB9AE 0,#E23A30 24%,#A30F0F 64%,#5E0605 100%);box-shadow:0 calc(var(--u)*.8) calc(var(--u)*4) rgba(163,15,15,.45)}
-#orb.hold b{animation:heart var(--b,1s) ease-in-out infinite}@keyframes heart{0%,100%{transform:scale(1)}18%{transform:scale(1.09) rotate(-1.5deg)}36%{transform:scale(1.01)}52%{transform:scale(1.06) rotate(1.5deg)}}
-#orb.ghost b{color:rgba(255,255,255,.6)}
-#orb.veil:before{content:"";position:absolute;inset:-9%;border-radius:50%;background:conic-gradient(var(--gold) calc(var(--p,0)*360deg),rgba(163,15,15,.16) 0);-webkit-mask:radial-gradient(closest-side,transparent 95.5%,#000 96.5%);mask:radial-gradient(closest-side,transparent 95.5%,#000 96.5%)}
-body.flick .beam{opacity:.05!important;transition:none}
-#orb.open b{color:#1A0A0B;background:radial-gradient(circle,#FFF8E8 0 56%,transparent 57%),radial-gradient(circle at 34% 26%,#fff 0,var(--c) 34%,var(--d) 100%);box-shadow:0 0 calc(var(--u)*6) rgba(214,50,40,.5);animation:birth .6s cubic-bezier(.2,1.5,.4,1)}@keyframes birth{0%{transform:scale(.55);filter:brightness(1.6)}100%{transform:none;filter:none}}
-#orb.open:before,#orb.open:after{content:"";position:absolute;inset:0;border-radius:50%;border:calc(var(--u)*.7) solid #D8352A;animation:ring .9s ease-out both}#orb.open:after{border-width:calc(var(--u)*.25);animation-duration:1.3s}@keyframes ring{to{transform:scale(3.6);opacity:0}}
+/* দশ সংখ্যার লড়াই */
+#cands{position:fixed;inset:0;z-index:4;pointer-events:none;--s:calc(var(--u)*9)}
+#cands i{position:absolute;left:0;top:0;width:var(--s);height:var(--s);font-style:normal;opacity:0;visibility:hidden}
+#cands i.in{opacity:1;visibility:visible;transition:transform .75s cubic-bezier(.2,1.25,.4,1),opacity .4s}
+#cands b{position:absolute;inset:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font:600 calc(var(--s)*.5)/1 Osw,sans-serif;color:#1A0A0B;background:radial-gradient(circle,#fff 0 58%,transparent 59%),radial-gradient(circle at 34% 26%,#fff 0,var(--c) 34%,var(--d) 100%);box-shadow:0 .4em .8em -.25em rgba(80,16,12,.4);transition:box-shadow .15s,transform .15s,filter .3s}
+#cands i.lit b{transform:scale(1.13);box-shadow:0 0 0 calc(var(--s)*.05) #fff,0 0 0 calc(var(--s)*.1) #D8241C,0 0 calc(var(--s)*.6) rgba(216,36,28,.75)}
+#cands i.fear b{animation:fear .09s linear infinite}@keyframes fear{0%{transform:scale(1.13) translate(-3%,1%) rotate(-3deg)}50%{transform:scale(1.13) translate(3%,-1%) rotate(3deg)}100%{transform:scale(1.13) translate(-1%,2%) rotate(-1deg)}}
+#cands i.out{opacity:0;transition:transform .7s cubic-bezier(.5,0,.9,.5),opacity .6s .1s}#cands i.out b{filter:grayscale(1)}
+#cands small{position:absolute;top:109%;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 calc(var(--u)*.75 + 5px)/1.5 Srf,Anek,serif;color:#1C0D0E}
+#cands i.fin{transition-duration:1.1s}#cands i.fin.lit b{transform:scale(1.05);box-shadow:0 0 0 calc(var(--s)*.025) #fff,0 0 0 calc(var(--s)*.06) #D8241C,0 0 calc(var(--s)*.5) rgba(216,36,28,.75)}#cands i.fin:not(.lit):not(.win):not(.out) b{filter:saturate(.55) brightness(.97)}#cands i.fin.lit small{color:var(--gold)}
+body.hush #cands i.fin b{animation:hush .16s linear infinite}@keyframes hush{50%{transform:translate(1.2%,-.8%)}}
+body.hush #slots{opacity:.45;transition:opacity .5s}
+#cands i.win{transition:transform .5s cubic-bezier(.2,1.7,.4,1)}#cands i.win b{box-shadow:0 0 calc(var(--s)*.8) rgba(216,36,28,.6)}
+#cands i.win:before,#cands i.win:after{content:"";position:absolute;inset:0;border-radius:50%;border:calc(var(--u)*.4) solid #D8352A;animation:ring .9s ease-out both}#cands i.win:after{border-width:calc(var(--u)*.15);animation-duration:1.4s}@keyframes ring{to{transform:scale(3.4);opacity:0}}
+#cands i.fly{transition:transform .8s cubic-bezier(.5,0,.3,1)}
+#shade.thump{animation:thump .55s ease-out}@keyframes thump{0%{opacity:1;filter:saturate(2.4) brightness(.93)}100%{filter:none}}
+@media(max-aspect-ratio:1/1){#cands{--s:14.5vw}#cands small{font-size:9px}}
 
 /* মিলে যাওয়া সবার পর্দা, টিভির মতো মাঝখান থেকে খোলে */
 #live{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:6;padding:calc(var(--u)*2.4 + 8px) 4vw 0;background:radial-gradient(ellipse at 50% 0,#fff 0,#FFF6F3 50%,#FADFD9 100%)}
@@ -124,4 +130,6 @@ body.hot:not(.done) nav .big{font-size:calc(var(--u)*1.7 + 7px)}
 body.hot:not(.fs):not(.done) nav{display:flex!important;min-height:calc((var(--u)*1.7 + 7px)*2.75)}
 @media(min-aspect-ratio:1/1){body:not(.fs) #win.one .tk{--z:calc(var(--u)*2 + 6px)}body:not(.fs) #win h2{font-size:calc(var(--u)*3.2 + 9px)}body:not(.fs) #win h2+p{margin-bottom:4px}}
 @media(max-aspect-ratio:1/1){#wall,#wall.lots{grid-template-columns:repeat(2,minmax(0,1fr));--z:calc(var(--u)*1.1 + 7px)}#wall.some{grid-template-columns:auto}.nm small{display:none}.few .nm small{display:block}body.list .demo{left:0;right:0;margin:auto;width:max-content;bottom:3px;font-size:12px}.cnt{gap:18px}.cnt div{font-size:calc(var(--u)*1.1 + 5px)}#live{padding-top:96px}}
-@media(prefers-reduced-motion:reduce){.nm,.nm.gone,#live.turn,#live.shut,#orb b,.bar .new{animation-duration:.01s!important;animation-delay:0s!important}}
+@media(prefers-reduced-motion:reduce){.nm,.nm.gone,#live.turn,#live.shut,#cands b,.bar .new{animation-duration:.01s!important;animation-delay:0s!important}}
+@media(min-aspect-ratio:1/1){body.dark header{transform:scale(.6);transform-origin:0 0}}
+body.dark #say{font-size:calc(var(--u)*2.3 + 9px);line-height:1.3;margin:calc(var(--u)*.7 + 2px) 0 0;color:var(--gold)}
