@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 15;
+const SCHEMA = 16;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -87,6 +87,12 @@ function upgrade_db(): void {
     foreach ([['color_main', '#4A1D52', '#D80100'], ['color_accent', '#FFB31A', '#151313']] as [$k, $old, $new]) q('UPDATE settings SET v=? WHERE k=? AND v=?', [$new, $k, $old]);
     foreach ([['লাকি ড্রতে অংশ নিন', '#0B6E5F', '#D80100'], ['মাসিক কম্বো প্যাক', '#FFC94D', '#151313'], ['রান্নাঘরের বাজার', '#B8321F', '#D80100'], ['পণ্য হাতে পেয়ে টাকা দিন', '#1F4F9C', '#151313']] as [$t, $old, $new]) q('UPDATE banners SET color=? WHERE title=? AND color=?', [$new, $t, $old]);
     q("INSERT INTO settings (k,v) VALUES ('schema','15') ON DUPLICATE KEY UPDATE v=VALUES(v)"); bump();
+  }
+  if ($v < 16) { // গুগল দিয়ে লগইন
+    foreach (['google_sub VARCHAR(40) NULL', "email VARCHAR(190) NOT NULL DEFAULT ''"] as $c)
+      try { q('SELECT ' . strtok($c, ' ') . ' FROM users LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec("ALTER TABLE users ADD COLUMN $c"); }
+    try { db()->exec('CREATE UNIQUE INDEX k_google ON users (google_sub)'); } catch (PDOException $e) {} // আগেই থাকলে সমস্যা নেই
+    q("INSERT INTO settings (k,v) VALUES ('schema','16') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}

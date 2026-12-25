@@ -273,13 +273,45 @@ function round(d, mine) {
     + (d.winners.length ? '<div class="wl"><span>বিজয়ী</span>' + d.winners.slice(0, 5).map(function (w) { return '<p><b>' + esc(w.title) + '</b><span>' + esc(w.phone) + '</span></p>'; }).join('') + (d.winners.length > 5 ? '<p>আরও ' + bn(d.winners.length - 5) + ' জন</p>' : '') + '</div>' : '<p class="nowin">এই ড্রতে কেউ জেতেননি</p>') + '</div>';
 }
 
+/* গুগল দিয়ে লগইন */
+var G_ICON = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7"/></svg>', gJs = null, gFor = '';
+function inApp() { return /; wv\)|FBAN|FBAV|Instagram/.test(navigator.userAgent); } // ফেসবুক বা অন্য অ্যাপের ভেতরের ব্রাউজারে গুগল লগইন হতে দেয় না
+function gLoad() {
+  return gJs = gJs || new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client?hl=bn'; s.async = true; s.onload = ok; s.onerror = function () { gJs = null; s.remove(); no(); }; document.head.appendChild(s); });
+}
+function gBtn() {
+  var id = set('google_id'), was = $('#gbtn'); if (!was || !id) return;
+  var bad = function () { if ($('#gerr')) $('#gerr').textContent = 'গুগল বাটন আনা যায়নি। মোবাইল নম্বর দিয়ে ঢুকুন, বা ইন্টারনেট দেখে আবার খুলুন।'; };
+  if (!window.crypto || !crypto.subtle) return bad();
+  Promise.all([gLoad(), crypto.subtle.digest('SHA-256', new TextEncoder().encode('google:' + D.guest))]).then(function (r) {
+    var e = $('#gbtn'); if (!e || e !== was) return; var g = window.google.accounts.id;
+    if (gFor !== id) { gFor = id; g.initialize({ client_id: id, callback: gDone, nonce: Array.prototype.map.call(new Uint8Array(r[1]), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''), auto_select: false }); }
+    g.renderButton(e, { theme: 'outline', size: 'large', shape: 'rectangular', text: 'continue_with', logo_alignment: 'center', width: Math.min(400, e.clientWidth), locale: 'bn' });
+  }).catch(bad);
+}
+function gDone(r) { if (D.token || S.busy) return; S.g = { cred: r.credential }; gSend({}); }
+function gSend(b) {
+  b.cred = S.g.cred; S.busy = true; busyBtn(true);
+  Api.call('google', b).then(function (r) {
+    if (r.token) return Api.took(r.token).then(function () { S.g = null; S.busy = false; authed(); });
+    S.busy = false; S.g = { cred: b.cred, need: r.need, name: r.name, email: r.email, phone: b.phone ? digits(b.phone) : '' }; render();
+  }).catch(function (e) { var step = S.g && S.g.need; if (!step) S.g = null; fail(e); });
+}
+function authed() { if (document.activeElement.blur) document.activeElement.blur(); if (cur().v === 'plogin') { S.stack.pop(); if (cur().v !== 'product' && cur().v !== 'points') S.stack.push({ v: 'points' }); } render(); }
+
 /* পাতা */
 var V = {
   auth: function () {
+    if (S.g) { // গুগলের পর প্রথমবার মোবাইল নম্বর, দরকার হলে আগের অ্যাকাউন্টের পাসওয়ার্ড
+      var k = S.g.need === 'pass';
+      return head(k ? 'অ্যাকাউন্ট মিলিয়ে নিন' : 'আর একটা ধাপ', S.stack.length > 1, '') + '<main><form data-form="gauth"><p class="gwho">' + G_ICON + '<span><b>' + esc(S.g.name) + '</b><br>' + esc(S.g.email) + '</span></p><p style="margin-bottom:16px">' + (k ? '<b>' + esc(S.g.phone) + '</b> নম্বরে আগেই অ্যাকাউন্ট আছে। এটা আপনার হলে সেটার পাসওয়ার্ড দিন। এরপর থেকে গুগল দিয়েই ঢুকতে পারবেন।' : 'অর্ডার আর পুরস্কারের জন্য আপনার মোবাইল নম্বর লাগবে। একবারই দিতে হবে।') + '</p>'
+        + (k ? field('pass', 'পাসওয়ার্ড', '', 'password', '', 'autocomplete="current-password"') : field('name', 'নাম', S.g.name, 'text', 'আপনার পুরো নাম', 'autocomplete="name"') + field('phone', 'মোবাইল নম্বর', S.g.phone || '', 'tel', '01XXXXXXXXX', 'autocomplete="tel"')) + ERR
+        + '<button class="btn" data-send>এগিয়ে যান</button></form><button class="btn line" style="margin-top:10px" data-act="gback">' + (k ? 'অন্য নম্বর দিন' : 'ফিরে যান') + '</button></main>';
+    }
     var r = S.mode === 'register';
     return head(r ? 'অ্যাকাউন্ট খুলুন' : 'লগইন', S.stack.length > 1, '') + '<main><form data-form="auth"><p style="margin-bottom:16px">' + (r ? 'অর্ডারের খবর আর নোটিফিকেশন আপনার অ্যাকাউন্টে জমা থাকবে।' : 'এগিয়ে যেতে আপনার অ্যাকাউন্টে ঢুকুন।') + '</p>'
       + (r ? field('name', 'নাম', '', 'text', 'আপনার পুরো নাম', 'autocomplete="name"') : '') + field('phone', 'মোবাইল নম্বর', '', 'tel', '01XXXXXXXXX', 'autocomplete="tel"') + field('pass', 'পাসওয়ার্ড', '', 'password', r ? 'অন্তত ৬ অক্ষর' : '', 'autocomplete="' + (r ? 'new' : 'current') + '-password"') + ERR
-      + '<button class="btn" data-send>' + (r ? 'অ্যাকাউন্ট খুলুন' : 'লগইন করুন') + '</button></form><button class="btn line" style="margin-top:10px" data-act="mode">' + (r ? 'আগেই অ্যাকাউন্ট আছে, লগইন করুন' : 'নতুন অ্যাকাউন্ট খুলুন') + '</button></main>';
+      + '<button class="btn" data-send>' + (r ? 'অ্যাকাউন্ট খুলুন' : 'লগইন করুন') + '</button></form><button class="btn line" style="margin-top:10px" data-act="mode">' + (r ? 'আগেই অ্যাকাউন্ট আছে, লগইন করুন' : 'নতুন অ্যাকাউন্ট খুলুন') + '</button>' + (set('google_id') ? '<p class="or"><span>অথবা</span></p>' + (inApp() ? '<p class="mute" style="text-align:center">গুগল দিয়ে ঢুকতে এই পাতাটা Chrome ব্রাউজারে খুলুন।</p>' : '<div id="gbtn"></div><p class="err" id="gerr" role="alert"></p>') : '') + '</main>';
   },
   home: function () {
     var c = [{ id: 0, name: 'সব' }].concat(D.boot.categories);
@@ -473,11 +505,11 @@ function theme() {
 function render() {
   if (!D.boot) return;
   if (set('app_off') === '1') { $('#app').innerHTML = head(esc(set('shop_name')), 0, '') + '<main>' + empty('অ্যাপ এখন বন্ধ আছে', esc(set('app_off_msg') || 'কিছুক্ষণ পর আবার আসুন।')) + '</main>'; return; }
-  var c = cur(); $('#app').innerHTML = NEED[c.v] && !D.token ? V.auth() : V[c.v](c.a);
+  var c = cur(); if (!NEED[c.v] || D.token) S.g = null; $('#app').innerHTML = NEED[c.v] && !D.token ? V.auth() : V[c.v](c.a);
   if (c.y) $('main').scrollTop = c.y;
   // বিকাশ অ্যাপে গিয়ে ফেরার পর ব্রাউজার পাতা নতুন করে খুললেও রিচার্জের পাতাতেই থাকে
   try { if (c.v === 'rbuy') sessionStorage.setItem('rbuy', c.a); else sessionStorage.removeItem('rbuy'); } catch (e) {}
-  banInit(); prizeRun(); if (c.v === 'product' && $('.gal')) { $('.gal').scrollLeft = S.pic * $('.gal').clientWidth; picAt(); }
+  gBtn(); banInit(); prizeRun(); if (c.v === 'product' && $('.gal')) { $('.gal').scrollLeft = S.pic * $('.gal').clientWidth; picAt(); }
   if (c.v === 'draws' || c.v === 'winners') Store.set('winseen', myWins().map(function (d) { return d.id; }));
   if (c.v === 'notes' && D.me.notes.some(function (n) { return !n.seen; })) { var ns = D.me.notes; if (!D.token) Store.set('noteseen', ns[0].id); (D.token ? Api.call('seen') : Promise.resolve()).then(function () { ns.forEach(function (n) { n.seen = true; }); }, function () {}); }
 }
@@ -496,6 +528,7 @@ var ACT = {
   pbuy: function () { var id = cur().a, had = S.cart[id] || 0; if (had < S.pq) change(id, S.pq - had); go(items().length > 1 || sum() < +set('min_order') ? 'cart' : 'checkout'); }, // কার্টে অন্য পণ্যও থাকলে আগে কার্ট দেখায়
   mylist: function () { S.stack = [{ v: 'home' }, { v: 'coupon' }]; go('mycards'); },
   menu: function () { if (!closeMenu()) openMenu(); },
+  gback: function () { S.g = S.g && S.g.need === 'pass' ? { cred: S.g.cred, need: 'phone', name: S.g.name, email: S.g.email, phone: '' } : null; render(); },
   mode: function () { S.mode = S.mode === 'login' ? 'register' : 'login'; render(); },
   fb: function () { openUrl(set('facebook_url')); },
   wa: function () { openUrl('https://wa.me/88' + digits(set('whatsapp')).replace(/^88/, '')); },
@@ -553,7 +586,8 @@ document.addEventListener('input', function (e) {
 document.addEventListener('change', function (e) { if (e.target.id !== 'pn') return; if (pickN()) $('#code').value = ''; if ($('#err')) $('#err').textContent = ''; addState(); });
 document.addEventListener('submit', function (e) {
   e.preventDefault(); var f = e.target.dataset.form;
-  if (f === 'auth') send(function () { return Api.enter(S.mode, S.mode === 'register' ? { name: v('name'), phone: v('phone'), pass: $('#pass').value } : { phone: v('phone'), pass: $('#pass').value }); }, function () { if (cur().v === 'plogin') { S.stack.pop(); if (cur().v !== 'product' && cur().v !== 'points') S.stack.push({ v: 'points' }); } render(); });
+  if (f === 'auth') send(function () { return Api.enter(S.mode, S.mode === 'register' ? { name: v('name'), phone: v('phone'), pass: $('#pass').value } : { phone: v('phone'), pass: $('#pass').value }); }, authed);
+  else if (f === 'gauth') { if (S.busy) return; gSend(S.g.need === 'pass' ? { name: S.g.name, phone: S.g.phone, pass: $('#pass').value } : { name: v('name'), phone: v('phone') }); }
   if (f === 'find') send(function () { return Api.call('find', { phone: v('phone'), last4: v('last4') }); }, function (r) {
     var got = {}; r.cards.forEach(function (c) { got[c.card_no] = 1; });
     Store.set('cards', r.cards.concat(Store.get('cards', []).filter(function (c) { return !got[c.card_no]; })));

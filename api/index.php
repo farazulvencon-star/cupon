@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/../inc/core.php';
 require __DIR__ . '/../inc/shop.php';
 require __DIR__ . '/../inc/upgrade.php';
+require __DIR__ . '/../inc/google.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('Access-Control-Allow-Origin: *'); // কুকি ব্যবহার হয় না, তাই নিরাপদ; মোবাইল অ্যাপ থেকে ডাকতে লাগে
@@ -35,7 +36,7 @@ function boot(): array {
   $s = settings();
   $rev = rev(); // আগে নেওয়া, যাতে মাঝপথে বদলালে অ্যাপ আবার আনে
   return [
-    'rev' => $rev, 'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','on_recharge','bkash_number','bkash_how','recharge_note','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners'])),
+    'rev' => $rev, 'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','on_recharge','bkash_number','bkash_how','recharge_note','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners','google_id'])),
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
     'banners' => rows('SELECT title,sub,color,art,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock','points','ref_points']),
@@ -129,6 +130,24 @@ try {
       if ($u['blocked']) throw new UserError('এই অ্যাকাউন্ট বন্ধ আছে। দোকানের সঙ্গে যোগাযোগ করুন।');
       q('DELETE FROM attempts WHERE k=?', ['login:' . $ph]);
       claim_guest((int)$u['id'], $ph, guest()); out(['token' => token((int)$u['id'])]);
+    case 'google': // প্রথমবার মোবাইল নম্বর চায়; নম্বরে আগের অ্যাকাউন্ট থাকলে তার পাসওয়ার্ড দিয়ে তবেই জোড়া লাগে
+      throttle('google:' . ip(), 60, 15);
+      $g = google_check((string)($in['cred'] ?? ''), (string)($_SERVER['HTTP_X_GUEST'] ?? '')); $off = 'এই অ্যাকাউন্ট বন্ধ আছে। দোকানের সঙ্গে যোগাযোগ করুন।';
+      $enter = function (array $u) use ($off): never { if ($u['blocked']) throw new UserError($off); claim_guest((int)$u['id'], $u['phone'], guest()); out(['token' => token((int)$u['id'])]); };
+      if ($u = row('SELECT * FROM users WHERE google_sub=?', [$g['sub']])) $enter($u);
+      if (!isset($in['phone'])) out(['need' => 'phone', 'name' => $g['name'], 'email' => $g['email']]);
+      $ph = phone($in['phone']); $name = text($in['name'] ?? '', 80, 'নাম লিখুন।');
+      if ($u = row('SELECT * FROM users WHERE phone=?', [$ph])) {
+        if ($u['google_sub'] !== null) throw new UserError('এই নম্বরে অন্য একটি গুগল অ্যাকাউন্ট যুক্ত আছে। সেটা দিয়ে ঢুকুন, বা অন্য নম্বর দিন।');
+        if (!isset($in['pass'])) out(['need' => 'pass', 'name' => $name, 'email' => $g['email']]);
+        throttle('login:' . $ph, 8, 15); if (!password_verify((string)$in['pass'], $u['pass'])) throw new UserError('পাসওয়ার্ড ঠিক নেই।'); if ($u['blocked']) throw new UserError($off);
+        q('DELETE FROM attempts WHERE k=?', ['login:' . $ph]);
+        try { q('UPDATE users SET google_sub=?,email=? WHERE id=? AND google_sub IS NULL', [$g['sub'], $g['email'], $u['id']]); } catch (PDOException $e) { if (!dup($e)) throw $e; }
+      } else {
+        throttle('reg:' . ip(), 10, 60);
+        try { q("INSERT INTO users (name,phone,pass,google_sub,email,created_at) VALUES (?,?,'',?,?,?)", [$name, $ph, $g['sub'], $g['email'], now()]); } catch (PDOException $e) { if (!dup($e)) throw $e; }
+      }
+      $u = row('SELECT * FROM users WHERE google_sub=?', [$g['sub']]); if (!$u) throw new UserError('আবার চেষ্টা করুন।'); $enter($u);
     case 'logout': q('DELETE FROM tokens WHERE hash=?', [hash('sha256', $_SERVER['HTTP_X_TOKEN'] ?? '')]); out(['ok' => 1]);
     case 'pulse': // খোলা অ্যাপ কয়েক সেকেন্ড পরপর ডাকে, তাই খুব হালকা
       $u = logged(); [$c, $i, $s] = $u ? ['user_id', (int)$u['id'], $u['created_at']] : ['guest', guest() ?? '', date('Y-m-d H:i:s', time() - 30 * 86400)];

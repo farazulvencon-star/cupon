@@ -49,7 +49,8 @@ var Api = {
     l.forEach(function (c) { var n = m[c.card_no]; if (n && (n.expires_at !== c.expires_at || (n.status && n.status !== (c.status || 'active')))) { c.expires_at = n.expires_at; if (n.status) c.status = n.status; ch = true; } });
     if (ch) Store.set('cards', l); return ch;
   },
-  enter: function (a, body) { return Api.call(a, body).then(function (r) { D.token = r.token; Store.set('token', r.token); return Api.state(); }); },
+  enter: function (a, body) { return Api.call(a, body).then(function (r) { return Api.took(r.token); }); },
+  took: function (t) { D.token = t; Store.set('token', t); return Api.state(); },
   forget: function () { D.token = ''; D.me = EMPTY; Store.set('token', ''); Store.set('me', EMPTY); },
   // কাজ শেষে নিজের তথ্য নতুন করে আনে; আনতে না পারলেও কাজটা সফল ধরা হয়
   act: function (a, body) { return Api.call(a, body).then(function (r) { return Api.state().then(function () { return r; }, function () { return r; }); }); }
