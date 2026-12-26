@@ -200,7 +200,10 @@ public class MainActivity extends ComponentActivity {
 
                 @Override
                 public void onError(@NonNull GetCredentialException e) {
-                    if (e instanceof GetCredentialCancellationException) answer(reply, id, "", null); // নিজে বন্ধ করেছে
+                    // গুগলের কনসোলে এই অ্যাপের প্যাকেজ নাম আর SHA-1 যোগ করা না থাকলেও গুগল "বাতিল" বলে, সঙ্গে [16] বা [28444] নম্বর দেয়। তাই নম্বরটা দেখে আলাদা করা হয়
+                    String why = String.valueOf(e.getMessage());
+                    if (why.contains("[16]") || why.contains("[28444]") || why.contains("[10]")) { android.util.Log.w("Lucky", "google setup", e); answer(reply, id, null, "এই অ্যাপে গুগল লগইনের সেটআপ এখনো বাকি আছে। মোবাইল নম্বর দিয়ে ঢুকুন।"); }
+                    else if (e instanceof GetCredentialCancellationException) answer(reply, id, "", null); // নিজে বন্ধ করেছে
                     else { android.util.Log.w("Lucky", "google sign-in", e); answer(reply, id, null, "এই ফোনে গুগল দিয়ে ঢোকা যাচ্ছে না। মোবাইল নম্বর দিয়ে চেষ্টা করুন।"); }
                 }
             });
