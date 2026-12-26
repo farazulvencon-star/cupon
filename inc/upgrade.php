@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 22;
+const SCHEMA = 23;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -122,6 +122,10 @@ function upgrade_db(): void {
   if ($v < 22) { // পণ্যের নিজের ডেলিভারি চার্জ
     try { q('SELECT fee FROM products LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec('ALTER TABLE products ADD COLUMN fee INT UNSIGNED NULL'); }
     q("INSERT INTO settings (k,v) VALUES ('schema','22') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 23) { // ডেলিভারি চার্জ একবার নাকি আলাদা
+    try { q('SELECT fee_each FROM products LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec('ALTER TABLE products ADD COLUMN fee_each TINYINT(1) NOT NULL DEFAULT 0'); }
+    q("INSERT INTO settings (k,v) VALUES ('schema','23') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}

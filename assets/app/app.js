@@ -95,10 +95,15 @@ function renewTip() { return on('coupon') && myCards().some(live) ? '<p class="d
 function count() { return items().reduce(function (s, x) { return s + x.q; }, 0); }
 function sum() { return items().reduce(function (s, x) { return s + x.q * x.p.price; }, 0); }
 function ptSum() { return items().reduce(function (s, x) { return s + x.q * (x.p.points || 0); }, 0); }
-// ডেলিভারি চার্জ: পণ্যে আলাদা না থাকলে সাধারণটা। কয়েকটা পণ্য একসঙ্গে নিলে সবচেয়ে বেশিটা একবারই লাগে (সার্ভারেও একই হিসাব)
+// ডেলিভারি চার্জ: পণ্যে আলাদা না থাকলে সাধারণটা। "একবারই" পণ্যগুলোর সবচেয়ে বেশিটা একবার, আর "আলাদা" পণ্যেরটা বাড়তি যোগ (সার্ভারে order_fee-তেও একই হিসাব)
 function feeOf(p) { return p.fee === null || p.fee === undefined ? +set('delivery_fee') || 0 : p.fee; }
-function fee() { return items().reduce(function (m, x) { return Math.max(m, feeOf(x.p)); }, 0); }
-function feeNote() { return items().some(function (x) { return feeOf(x.p) !== fee(); }) ? '<p class="mute">একসঙ্গে নিলে সবচেয়ে বেশি ডেলিভারি চার্জটা একবারই লাগে।</p>' : ''; }
+function feeOne() { return items().reduce(function (m, x) { return x.p.fee_each ? m : Math.max(m, feeOf(x.p)); }, 0); }
+function fee() { return items().reduce(function (s, x) { return s + (x.p.fee_each ? feeOf(x.p) : 0); }, feeOne()); }
+function feeNote() {
+  var l = items(), e = l.filter(function (x) { return x.p.fee_each && feeOf(x.p); });
+  return l.length < 2 ? '' : e.length ? '<p class="mute">আলাদা চার্জ: ' + e.map(function (x) { return esc(x.p.name) + ' ' + tk(feeOf(x.p)); }).join(', ') + (feeOne() ? '। বাকিগুলো একসঙ্গে ' + tk(feeOne()) : '') + '</p>'
+    : l.some(function (x) { return feeOf(x.p) !== feeOne(); }) ? '<p class="mute">একসঙ্গে নিলে সবচেয়ে বেশি ডেলিভারি চার্জটা একবারই লাগে।</p>' : '';
+}
 function change(id, n) {
   var p = prod(id), v = (S.cart[id] || 0) + n, max = p && p.stock !== null ? Math.min(99, p.stock) : 99;
   var hit = v > max; if (hit) v = max;

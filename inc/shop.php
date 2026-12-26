@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 // পণ্যের ডেলিভারি চার্জ; ফাঁকা হলে অ্যাপ কন্ট্রোলের সাধারণটা
 function fee_of(array $p): int { return $p['fee'] === null ? (int)setting('delivery_fee') : (int)$p['fee']; }
+// একসঙ্গে কয়েকটা পণ্য নিলে: "একবারই" পণ্যগুলোর মধ্যে সবচেয়ে বেশি চার্জটা একবার, তার সঙ্গে প্রতিটা "আলাদা" পণ্যের চার্জ যোগ। একই পণ্য কয়েকটা নিলেও তার চার্জ একবার।
+const FEE_WAY = ['0' => 'একবারই (এক পার্সেলে যাবে)', '1' => 'আলাদা যোগ হবে'];
+function order_fee(array $ps): int { $one = $each = 0; foreach ($ps as $p) if ((int)$p['fee_each']) $each += fee_of($p); else $one = max($one, fee_of($p)); return $one + $each; }
 // লগইন ছাড়াও অর্ডার হয়: তখন $user ফাঁকা, আর অর্ডারটি ফোনের চাবির ($guest) সঙ্গে বাঁধা থাকে
 function place_order(?array $user, array $in, ?string $guest = null): array {
   $name = text($in['name'] ?? '', 80, 'নাম লিখুন।'); $ph = phone($in['phone'] ?? ''); $addr = text($in['addr'] ?? '', 250, 'পুরো ঠিকানা লিখুন।');
@@ -15,7 +18,7 @@ function place_order(?array $user, array $in, ?string $guest = null): array {
   ksort($want);
   $pt = setting('on_points') === '1'; $ref = $pt ? referrer($in['ref'] ?? '', $uid, $ph) : null;
   return tx(function () use ($uid, $guest, $in, $name, $ph, $addr, $want, $pt, $ref) {
-    $items = []; $sub = $fee = 0;
+    $items = $ps = []; $sub = 0;
     foreach ($want as $id => $n) {
       $p = row('SELECT * FROM products WHERE id=? AND active=1 FOR UPDATE', [$id]);
       if (!$p) throw new UserError('কার্টের একটি পণ্য এখন আর নেই। কার্ট দেখে আবার অর্ডার করুন।');
@@ -23,8 +26,9 @@ function place_order(?array $user, array $in, ?string $guest = null): array {
         if ((int)$p['stock'] < $n) throw new UserError($p['name'] . ': স্টকে আছে ' . bn(max(0, (int)$p['stock'])) . 'টি।');
         q('UPDATE products SET stock=stock-? WHERE id=?', [$n, $id]);
       }
-      $items[] = [$id, trim($p['name'] . ' ' . $p['unit']), (int)$p['price'], $n, $pt ? (int)$p['points'] : 0, $ref ? (int)$p['ref_points'] : 0]; $sub += $p['price'] * $n; $fee = max($fee, fee_of($p)); // এক পার্সেল, তাই সবচেয়ে বেশি চার্জটা একবারই
+      $items[] = [$id, trim($p['name'] . ' ' . $p['unit']), (int)$p['price'], $n, $pt ? (int)$p['points'] : 0, $ref ? (int)$p['ref_points'] : 0]; $sub += $p['price'] * $n; $ps[] = $p;
     }
+    $fee = order_fee($ps);
     $min = (int)setting('min_order'); if ($sub < $min) throw new UserError('কমপক্ষে ' . tk($min) . ' টাকার পণ্য নিতে হবে।');
     if ((int)($in['total'] ?? -1) !== $sub + $fee) throw new UserError('দাম বদলেছে। নতুন দাম দেখে আবার অর্ডার করুন।');
     $rp = $ref ? (array_sum(array_map(fn($i) => $i[3] * $i[5], $items)) ?: (int)setting('ref_buy')) : 0; // পণ্যে আলাদা রেফার পয়েন্ট না থাকলে সাধারণটা
