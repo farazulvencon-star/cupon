@@ -99,7 +99,7 @@ CREATE TABLE seller_items (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- matches = শুরু থেকে সিরিয়ালি কয়টি সংখ্যা মিললে; chance = একটি ড্রতে এই মিল হওয়ার শতাংশ; every_n > 0 হলে শতাংশের বদলে গড়ে এত ড্রতে একবার
--- কয়টি মিললে কোন পুরস্কার। chance, every_n, plan, dates আগের পদ্ধতির, এখন আর ব্যবহার হয় না
+-- draw_rules আর raffle_plans আগের পদ্ধতির, এখন আর ব্যবহার হয় না। এখন draws.target-এ থাকে কয়টি সংখ্যা মিলবে
 CREATE TABLE draw_rules (
   matches TINYINT UNSIGNED NOT NULL PRIMARY KEY, title VARCHAR(80) NOT NULL, prize VARCHAR(150) NOT NULL DEFAULT '', chance DECIMAL(10,7) NOT NULL DEFAULT 0, every_n INT UNSIGNED NOT NULL DEFAULT 0,
   plan VARCHAR(4) NOT NULL DEFAULT '', dates VARCHAR(1000) NOT NULL DEFAULT ''
@@ -165,10 +165,12 @@ CREATE TABLE audit (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO settings (k,v) VALUES
-('schema','23'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
+('schema','24'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
 ('delivery_fee','0'),('coupon_days','90'),('coupon_title','কুপন কার্ড আছে?'),('coupon_text','কুপন নম্বর দিয়ে লাকি ড্রয়ের ১০ সংখ্যার কার্ড নম্বর নিন।'),
-('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('on_points','1'),('ref_buy','1'),('on_recharge','1'),('on_tutorial','1'),('bkash_how','সেন্ড মানি'),('recharge_note','টাকা মিলে গেলে ৩০ মিনিটের মধ্যে রিচার্জ পাবেন।'),('exclude_winners','1');
-INSERT INTO draw_rules (matches,title,prize,chance) VALUES (10,'প্রথম পুরস্কার','',1),(9,'দ্বিতীয় পুরস্কার','',5),(8,'তৃতীয় পুরস্কার','',20);
+('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('on_points','1'),('ref_buy','1'),('on_recharge','1'),('on_tutorial','1'),('bkash_how','সেন্ড মানি'),('recharge_note','টাকা মিলে গেলে ৩০ মিনিটের মধ্যে রিচার্জ পাবেন।'),
+('draw_how_t','কীভাবে মিলবে'),('draw_how','কুপন অ্যাক্টিভ করুন: ১০ সংখ্যার একটি কার্ড নম্বর পাবেন।
+ড্রয়ের দিন: ১০ সংখ্যার ড্র নম্বর একটা একটা করে উঠবে।
+মিলিয়ে দেখুন: প্রথম সংখ্যা থেকে সিরিয়ালি মিলতে হবে। যেখানে মিলবে না, গোনা সেখানেই শেষ।'),('draw_prize_t','পুরস্কার'),('draw_prize',''),('draw_terms_t','ড্রয়ের নিয়ম'),('draw_terms','');
 INSERT INTO categories (id,name,sort) VALUES (1,'ঘর পরিষ্কার',1),(2,'ব্যক্তিগত যত্ন',2),(3,'রান্নাঘর',3),(4,'কম্বো',4);
 -- নমুনা প্রোডাক্ট: প্যানেল থেকে বদলে নিন
 INSERT INTO products (category_id,name,unit,price,old_price,description,art,sort,created_at) VALUES

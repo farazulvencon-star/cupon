@@ -24,22 +24,6 @@ document.querySelectorAll('form.find:not([method=post])').forEach(function (f) {
   b.onclick = function () { f.classList.toggle('fold'); }; f.classList.add('can'); f.insertBefore(b, f.querySelector('button'));
   if (!x.some(function (l) { return l.querySelector('input,select').value; })) f.classList.add('fold');
 });
-// র‍্যাফেলের ছক: লেখার সঙ্গে সঙ্গে জানায় কোন ড্রতে কী উঠবে, ভুল থাকলে সেটাও
-document.querySelectorAll('.plan').forEach(function (f) {
-  var bn = function (s) { return String(s).replace(/\d/g, function (d) { return '০১২৩৪৫৬৭৮৯'[d]; }); }, en = function (s) { return s.replace(/[০-৯]/g, function (d) { return '০১২৩৪৫৬৭৮৯'.indexOf(d); }); };
-  function up() {
-    var many = [], n = +en(f.querySelector('[name=total]').value).replace(/\D/g, ''), at = {}, bad = '', out = [];
-    f.querySelectorAll('.cells label').forEach(function (l) {
-      var nos = en(l.querySelector('input').value).split(/\D+/).filter(Boolean).map(Number), t = l.querySelector('b').textContent; l.classList.toggle('on', nos.length > 0);
-      if (nos.length && +l.dataset.x >= 1.5) many.push(t + ' উঠলে গড়ে প্রায় ' + bn(Math.round(l.dataset.x)) + ' জন একসঙ্গে জিতবে');
-      nos.forEach(function (x) { if (x < 1 || x > n) bad = bad || 'মোট ড্র ' + bn(n) + 'টা, তাই ' + bn(x) + ' নম্বর ড্র হবে না।'; else if (at[x] && at[x] !== t) bad = bad || bn(x) + ' নম্বর ড্রতে দুইটা পুরস্কার পড়েছে।'; at[x] = t; });
-    });
-    Object.keys(at).forEach(function (x) { out.push('ড্র ' + bn(x) + '-এ ' + at[x]); });
-    var s = f.querySelector('.sum'); s.classList.toggle('bad', !!bad); s.classList.toggle('many', !bad && many.length > 0);
-    s.textContent = !n ? '' : bad || (out.length ? bn(n) + 'টা ড্রয়ের মধ্যে ' + bn(out.length) + 'টাতে পুরস্কার উঠবে: ' + out.join(', ') + '। বাকি ' + bn(n - out.length) + 'টাতে কেউ জিতবে না।' + (many.length ? ' এখনকার কার্ডে ' + many.join(', ') + '।' : '') : bn(n) + 'টা ড্রয়ের একটাতেও কেউ জিতবে না।');
-  }
-  up(); f.addEventListener('input', up);
-});
 // ব্যানার: তালিকায় আসল চেহারা, আর এডিট করার সময় সঙ্গে সঙ্গে বদল
 document.querySelectorAll('.bshow').forEach(function (e) { e.innerHTML = bannerHtml(JSON.parse(e.dataset.b), '../'); });
 document.querySelectorAll('.bform').forEach(function (f) {

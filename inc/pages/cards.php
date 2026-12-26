@@ -21,7 +21,7 @@ if ($C) {
   if ($k === 'old') echo '<p>মেয়াদ শেষ। এই কার্ড আর কখনো চালু হবে না, ড্রতেও থাকবে না।</p>';
   elseif ($C['card_no']) echo form('extend', ['id' => $cid]), input('days', 'আজ থেকে নতুন মেয়াদ (দিন)', '', 'inputmode="numeric" required'), '<button>মেয়াদ বদলান</button></form><hr>';
   echo $C['status'] === 'blocked' ? btn('toggle', ['id' => $cid], 'আবার চালু করুন', '') : btn('toggle', ['id' => $cid], 'এই কুপন বন্ধ করুন', 'danger', $C['card_no'] ? 'বন্ধ করলে এই কার্ড আর ড্রতে থাকবে না। বন্ধ করবেন?' : 'বন্ধ করলে এই কুপন আর অ্যাক্টিভ করা যাবে না। বন্ধ করবেন?'), '</div></div>';
-  if ($w = rows('SELECT w.*,d.title dt,d.run_at FROM draw_winners w JOIN draws d ON d.id=w.draw_id WHERE w.coupon_id=? ORDER BY w.id DESC', [$cid])) { echo '<h2>জিতেছে</h2>'; foreach ($w as $x) echo '<a class="card line" href="?p=draws&id=', $x['draw_id'], '"><div><b>', h($x['title']), '</b><small>', h($x['dt']), ', ', when($x['run_at'], false), '</small></div>', tag(bn($x['matches']) . 'টি মিল', 'delivered'), '</a>'; }
+  if ($w = rows('SELECT w.*,d.title dt,d.run_at FROM draw_winners w JOIN draws d ON d.id=w.draw_id WHERE w.coupon_id=? ORDER BY w.id DESC', [$cid])) { echo '<h2>ড্রতে মিলেছে</h2>'; foreach ($w as $x) echo '<a class="card line" href="?p=draws&id=', $x['draw_id'], '"><div><b>', h(prize_label($x['title'], $x['prize'], (int)$x['matches'], true)[0]), '</b><small>', h($x['dt']), ', ', when($x['run_at'], false), '</small></div>', tag(bn($x['matches']) . 'টি মিল', 'delivered'), '</a>'; }
   return;
 }
 
@@ -34,7 +34,7 @@ if ($f !== '') { $d = preg_match('/[a-z]/i', $f) ? '' : digits($f); // অক্
 $WON = 'EXISTS (SELECT 1 FROM draw_winners w WHERE w.coupon_id=c.id)';
 $n = row("SELECT COUNT(*) al,COALESCE(SUM(c.status='unused'),0) un,COALESCE(SUM(c.status='active' AND c.expires_at>?),0) li,COALESCE(SUM(c.status='active' AND c.expires_at<=?),0) ol,COALESCE(SUM(c.status='blocked'),0) bl,COALESCE(SUM(c.card_no IS NOT NULL),0) ac,COALESCE(SUM($WON),0) wo FROM coupons c WHERE $w", [$now, $now, ...$a]);
 $keep = array_filter(['p' => 'cards', 'q' => $f, 'b' => $bid, 'sl' => $sel, 'from' => $from, 'to' => $to]);
-$T = ['' => ['সব কুপন', $n['al']], 'unused' => ['ব্যবহার হয়নি', $n['un']], 'act' => ['অ্যাক্টিভ করেছে', $n['ac']], 'live' => ['চালু আছে', $n['li']], 'old' => ['মেয়াদ শেষ', $n['ol']], 'off' => ['বন্ধ', $n['bl']], 'won' => ['জিতেছে', $n['wo']], 'people' => ['মানুষ অনুযায়ী']]; if (!isset($T[$s])) $s = '';
+$T = ['' => ['সব কুপন', $n['al']], 'unused' => ['ব্যবহার হয়নি', $n['un']], 'act' => ['অ্যাক্টিভ করেছে', $n['ac']], 'live' => ['চালু আছে', $n['li']], 'old' => ['মেয়াদ শেষ', $n['ol']], 'off' => ['বন্ধ', $n['bl']], 'won' => ['ড্রতে মিলেছে', $n['wo']], 'people' => ['মানুষ অনুযায়ী']]; if (!isset($T[$s])) $s = '';
 $w .= ['' => '', 'unused' => " AND c.status='unused'", 'act' => ' AND c.card_no IS NOT NULL', 'live' => " AND c.status='active' AND c.expires_at>?", 'old' => " AND c.status='active' AND c.expires_at<=?", 'off' => " AND c.status='blocked'", 'won' => " AND $WON", 'people' => " AND c.holder_phone<>''"][$s]; if ($s === 'live' || $s === 'old') $a[] = $now;
 $bat = ['' => 'সব শিট'] + array_column(rows('SELECT id,name FROM coupon_batches ORDER BY id DESC'), 'name', 'id'); $sls = ['' => 'সবাই', 'none' => 'সেলার ছাড়া'] + array_column(rows('SELECT id,shop FROM sellers ORDER BY shop'), 'shop', 'id');
 $from_sql = "FROM coupons c LEFT JOIN sellers s ON s.id=c.seller_id LEFT JOIN coupon_batches b ON b.id=c.batch_id WHERE $w"; $csv = get('as') === 'csv';

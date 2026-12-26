@@ -262,19 +262,18 @@ function backup_tables(string $name, array $tables): string {
   if (!gzclose($z) || !$ok) { @unlink($file); throw new UserError('ব্যাকআপ পুরো লেখা যায়নি, তাই কিছুই মোছা হয়নি।'); }
   return basename($file);
 }
-// আগের ড্র ও বিজয়ী মুছে নতুন করে শুরু। $base খালি হলে সব র‍্যাফেল। $keep হলে নাম আর ছক থাকে, গোনা আবার ড্র ১ থেকে। কুপন ও কার্ডে হাত পড়ে না।
-function reset_draws(string $base, bool $keep, bool $videos): array {
-  return tx(function () use ($base, $keep, $videos) {
+// আগের ড্র ও বিজয়ী মুছে নতুন করে শুরু। $base খালি হলে সব র‍্যাফেল। কুপন ও কার্ডে হাত পড়ে না।
+function reset_draws(string $base, bool $videos): array {
+  return tx(function () use ($base, $videos) {
     $file = backup_tables('draws', ['draws', 'draw_winners', 'raffle_plans', 'lives']);
     $l = $base === '' ? rows('SELECT * FROM draws ORDER BY id') : raffle_rows($base); if ($base !== '' && !$l) throw new UserError('র‍্যাফেল পাওয়া যায়নি।');
-    $w = 0; $names = [];
+    $w = 0;
     foreach ($l as $d) {
-      $names[raffle_base($d['title'])] = 1; $w += q('DELETE FROM draw_winners WHERE draw_id=?', [$d['id']])->rowCount(); q('DELETE FROM draws WHERE id=?', [$d['id']]);
+      $w += q('DELETE FROM draw_winners WHERE draw_id=?', [$d['id']])->rowCount(); q('DELETE FROM draws WHERE id=?', [$d['id']]);
       q("DELETE FROM notifications WHERE link='draws' AND (user_id IS NOT NULL OR guest IS NOT NULL) AND body LIKE ?", [addcslashes($d['title'], '%_\\') . ': %']); // "আপনি জিতেছেন" খবর
     }
     if ($base === '') q("DELETE FROM notifications WHERE link='draws' AND (user_id IS NOT NULL OR guest IS NOT NULL)");
-    foreach (array_keys($names) as $b) { $b = (string)$b; if ($keep) q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$b, date('Y-m-d')]); else q('DELETE FROM raffle_plans WHERE base=?', [$b]); }
-    if ($base === '' && !$keep) q('DELETE FROM raffle_plans');
+    if ($base === '') q('DELETE FROM raffle_plans'); else q('DELETE FROM raffle_plans WHERE base=?', [$base]);
     $v = 0; if ($videos && $base === '') { $v = q('DELETE FROM lives')->rowCount(); q("DELETE FROM notifications WHERE link='winners' AND user_id IS NULL AND guest IS NULL"); }
     return ['draws' => count($l), 'winners' => $w, 'videos' => $v, 'file' => $file];
   });
@@ -392,50 +391,29 @@ function youtube_id(string $u): string {
   return preg_match('~^(?:https?://)?(?:www\.|m\.|music\.|studio\.)?(?:youtu\.be/|youtube(?:-nocookie)?\.com/(?:live/|video/|embed/|shorts/|v/|watch/?\?(?:[^#\s]*&)?v=))([\w-]{11})(?![\w-])~i', $u, $m) ? $m[1] : '';
 }
 function raffle_rows(string $base): array { return array_values(array_filter(rows('SELECT * FROM draws WHERE title LIKE ? ORDER BY id', [addcslashes($base, '%_\\') . '%']), fn($d) => raffle_base($d['title']) === $base)); }
-// র‍্যাফেলের ছক: ['total' => মোট ড্র, 'wins' => [মিল => [ড্র নম্বর, ...]]]; বসানো না থাকলে null
-function raffle_plan(string $base): ?array { $p = row('SELECT * FROM raffle_plans WHERE base=?', [$base]); return $p ? ['total' => (int)$p['total'], 'wins' => json_decode($p['wins'], true) ?: []] : null; }
-function raffle_done(string $base): int { $n = 0; foreach (raffle_rows($base) as $d) if ($d['status'] === 'done') $n = max($n, raffle_no($d['title'])); return $n; }
-// ওই নম্বর ড্রতে কোন মিল উঠবে; ০ মানে কেউ জিতবে না
-function plan_target(array $plan, int $no): int { foreach ($plan['wins'] as $m => $l) if (in_array($no, $l, true)) return (int)$m; return 0; }
-// ফর্ম থেকে ছক তৈরি। যে ড্র হয়ে গেছে তার হিসাব আর বদলায় না।
-function save_plan(string $base, $total, array $in): array {
-  $done = raffle_done($base); $was = raffle_plan($base); $total = (int)substr(digits($total), 0, 6); $wins = []; $used = [];
-  if ($total < 1 || $total > 500) throw new UserError('মোট ড্র ১ থেকে ৫০০-এর মধ্যে দিন।');
-  if ($total < $done) throw new UserError('এই র‍্যাফেলে ' . bn($done) . 'টি ড্র হয়ে গেছে, মোট তার কম দেওয়া যায় না।');
-  for ($m = 10; $m >= 1; $m--) {
-    $l = array_values(array_filter($was['wins'][$m] ?? [], fn($n) => $n <= $done));
-    foreach (preg_split('/[^0-9]+/', en($in[$m] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $n) {
-      $n = (int)substr($n, 0, 6); if (in_array($n, $l, true)) continue;
-      if ($n < 1 || $n > $total) throw new UserError(bn($m) . ' মিলে ' . bn($n) . ' নম্বর ড্র দেওয়া হয়েছে, কিন্তু মোট ড্র ' . bn($total) . 'টি।');
-      if ($n <= $done) throw new UserError(bn($n) . ' নম্বর ড্র হয়ে গেছে, ওটাতে আর পুরস্কার বসানো যায় না।');
-      $l[] = $n;
-    }
-    foreach ($l as $n) { if (isset($used[$n])) throw new UserError(bn($n) . ' নম্বর ড্রতে দুইটা পুরস্কার দেওয়া হয়েছে। এক ড্রতে একটাই নম্বর ওঠে, তাই একটা রাখুন।'); $used[$n] = 1; }
-    sort($l); if ($l) $wins[$m] = $l;
-  }
-  q('DELETE FROM raffle_plans WHERE base=?', [$base]); q('INSERT INTO raffle_plans (base,total,wins) VALUES (?,?,?)', [$base, $total, json_encode((object)$wins)]);
-  return ['total' => $total, 'wins' => $wins];
-}
-// মিলের পুরস্কারের নাম; "পুরস্কার" পাতায় নাম না দিলে সাধারণ নাম
-function prizes(): array {
-  $o = []; $has = array_column(rows('SELECT matches,title,prize FROM draw_rules'), null, 'matches');
-  for ($m = 10; $m >= 1; $m--) $o[$m] = ['matches' => $m, 'title' => $has[$m]['title'] ?? bn($m) . ' মিলের পুরস্কার', 'prize' => $has[$m]['prize'] ?? ''];
+/* প্রতিদিন তারিখের নামে একটা ড্র। অ্যাডমিন আগে বেছে দেয় শুরু থেকে সর্বোচ্চ কয়টি সংখ্যা মিলবে (draws.target, ০ থেকে ১০);
+   কোন কার্ড মিলবে সেটা লটারিতে ঠিক হয়। কোন দিন কত বাছা হয়েছে তা অ্যাপে যায় না, কিন্তু নিয়মটা অ্যাপে সবসময় লেখা থাকে (app.js-এর DRAW_NOTE)। */
+const MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+function draw_name(string $ymd): string { [$y, $m, $d] = array_map('intval', explode('-', $ymd)); return bn($d) . ' ' . MONTHS[$m - 1] . ' ' . bn($y); }
+// কার্ড যত বাড়ে, ছোট মিলে থামানো তত কঠিন: যদি প্রতিটা শুরুর $t সংখ্যার পরে ০-৯ সবগুলোই কারও না কারও কার্ডে থাকে, তাহলে ঠিক $t তে থামা যায় না। [মিল => সম্ভব কি না]
+function match_options(): array {
+  $o = array_fill(0, 11, true); if (!pool_count()) return $o;
+  $c = row('SELECT ' . implode(',', array_map(fn($k) => "COUNT(DISTINCT SUBSTR(c.card_no,1,$k)) n$k", range(1, 8))) . ' ' . pool_sql(), [now()]);
+  for ($t = 1; $t <= 7; $t++) $o[$t] = (int)$c['n' . ($t + 1)] < 10 * (int)$c['n' . $t];
   return $o;
 }
-// $cards টি কার্ড থাকলে ওই মিলে গড়ে কতজন জেতে; প্রথম সংখ্যা ১ থেকে ৯, বাকিগুলো ০ থেকে ৯
-function crowd(int $m, int $cards): float { return 1 + max(0, $cards - 1) * 0.1 ** ($m - 1) / 9; }
-function plan_text(array $p): string { $o = []; foreach ($p['wins'] as $m => $l) if ($l) $o[] = $m . ' মিল ড্র ' . implode(',', $l); return 'মোট ' . $p['total'] . '; ' . ($o ? implode('; ', $o) : 'পুরস্কার নেই'); }
-// র‍্যাফেলের পরের ড্র; আগেরটা বাকি থাকলে সেটাই ফেরত দেয়। [id, নাম]
-function next_round(string $base): array {
-  $no = 0; foreach (raffle_rows($base) as $d) { if ($d['status'] === 'ready') return [(int)$d['id'], $d['title']]; $no = max($no, raffle_no($d['title'])); }
-  $p = raffle_plan($base); if (!$p) throw new UserError('আগে এই র‍্যাফেলের ছক বসান: মোট কয়টা ড্র, কোন ড্রতে কোন পুরস্কার।'); if ($no >= $p['total']) throw new UserError('এই র‍্যাফেলের ' . bn($p['total']) . 'টি ড্র শেষ।');
-  $t = $no ? $base . ' (' . bn($no + 1) . ')' : $base; q('INSERT INTO draws (title,draw_date) VALUES (?,?)', [$t, date('Y-m-d')]); $id = (int)db()->lastInsertId(); logit("নতুন ড্র: $t"); return [$id, $t];
+function draw_target($v): int {
+  $v = en($v); if (!preg_match('/^(10|[0-9])$/D', $v)) throw new UserError('কয়টি সংখ্যা মিলবে, সেটা বেছে নিন।');
+  if (!match_options()[(int)$v]) throw new UserError('এখন এত কার্ড আছে যে ঠিক ' . bn($v) . 'টিতে থামানো যাবে না। ০ বা আরও বড় সংখ্যা বাছুন।');
+  return (int)$v;
 }
-// ড্রতে থাকবে: অ্যাক্টিভ, মেয়াদ আছে, ইউজার ব্লক নয়; সেটিংস চালু থাকলে আগের জেতা কার্ড বাদ
-function pool_sql(): string {
-  return "FROM coupons c LEFT JOIN users u ON u.id=c.user_id WHERE c.status='active' AND c.expires_at>? AND COALESCE(u.blocked,0)=0"
-    . (setting('exclude_winners') === '1' ? ' AND NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.coupon_id=c.id)' : '');
+function new_draw(string $ymd, int $target): string {
+  $x = DateTime::createFromFormat('Y-m-d', $ymd); if (!$x || $x->format('Y-m-d') !== $ymd) throw new UserError('তারিখ দিন।'); if ($ymd < date('Y-m-d')) throw new UserError('আগের তারিখে ড্র তৈরি করা যায় না।');
+  $t = draw_name($ymd); if (raffle_rows($t)) throw new UserError($t . ' তারিখের ড্র আগেই তৈরি করা আছে। একদিনে একটাই ড্র হয়।');
+  q('INSERT INTO draws (title,draw_date,target) VALUES (?,?,?)', [$t, $ymd, $target]); return $t;
 }
+// ড্রতে থাকবে: অ্যাক্টিভ, মেয়াদ আছে, ইউজার ব্লক নয়
+function pool_sql(): string { return "FROM coupons c LEFT JOIN users u ON u.id=c.user_id WHERE c.status='active' AND c.expires_at>? AND COALESCE(u.blocked,0)=0"; }
 function pool_count(): int { return (int)val('SELECT COUNT(*) ' . pool_sql(), [now()]); }
 // প্রথম সংখ্যা থেকে সিরিয়ালি কয়টি হুবহু মিলেছে। প্রথম অমিলেই গোনা শেষ, পরে মিললেও ধরা হয় না।
 function match_run(string $a, string $b): int { return strspn($a ^ $b, "\0"); }
@@ -444,20 +422,18 @@ function match_cells(string $card, string $num, int $won): array {
   $n = match_run($card, $num); $o = []; for ($i = 0; $i < 10; $i++) $o[] = $won > $n ? $card[$i] === $num[$i] : $i < $n;
   return $o;
 }
-// কার্ডের প্রথম $run টি সংখ্যা রেখে বাকি সব বদলে দেয়
-function number_like(string $card, int $run): string {
-  for ($p = $run, $num = $card; $p < 10; $p++) { do { $d = (string)random_int($p === 0 ? 1 : 0, 9); } while ($d === $card[$p]); $num[$p] = $d; }
-  return $num;
-}
-// $target থাকলে সমান সম্ভাবনায় একটি কার্ড নিয়ে তার সঙ্গে শুরু থেকে ঠিক $target টি সংখ্যা মেলে এমন নম্বর।
-// ০ হলে এমন নম্বর যেটার শুরুর $low টি সংখ্যা কোনো কার্ডে নেই; কার্ড বেশি বলে না পেলে তার পরের সবচেয়ে কম মিল।
-function make_number(array $cards, int $target, int $low): string {
-  if ($target) return number_like($cards[random_int(0, count($cards) - 1)], $target);
-  for ($k = $low; $k <= 10; $k++) {
-    $has = []; foreach ($cards as $c) $has[substr($c, 0, $k)] = 1;
-    for ($t = 0; $t < 20000; $t++) { $num = random_digits(10); if (!isset($has[substr($num, 0, $k)])) return $num; }
+// এমন ড্র নম্বর যেটার সঙ্গে শুরু থেকে সর্বোচ্চ ঠিক $target টি সংখ্যা মেলে। লটারিতে একটা কার্ড ওঠে, তার প্রথম $target টি সংখ্যা রেখে
+// পরেরটা এমন সংখ্যা দেওয়া হয় যা একই শুরুওয়ালা আর কোনো কার্ডে নেই। সেটা সম্ভব না হলে লটারিতে পরের কার্ড। কোনোটাতেই না হলে null।
+function make_number(array $cards, int $target): ?string {
+  if ($target === 10) return $cards[random_int(0, count($cards) - 1)];
+  $next = []; foreach ($cards as $c) $next[substr($c, 0, $target)][$c[$target]] = 1;
+  for ($n = count($cards); $n; $n--) {
+    $i = random_int(0, $n - 1); $p = substr($cards[$i], 0, $target); $cards[$i] = $cards[$n - 1];
+    $free = array_values(array_filter(range(0, 9), fn($d) => !isset($next[$p][$d]))); if (!$free) continue;
+    for ($num = $p . $free[random_int(0, count($free) - 1)]; strlen($num) < 10;) $num .= random_int(0, 9);
+    return $num;
   }
-  return $num;
+  return null;
 }
 // প্রতিটি সংখ্যার পর কতজন ও কয়টি কার্ড টিকে আছে, আর তাদের কয়েকজন: [জন, কার্ড, [কুপন আইডি]]; ০ নম্বর ঘরে শুরুর হিসাব
 function draw_steps(array $pool, string $num): array {
@@ -474,23 +450,21 @@ function open_draw(int $id): void {
   });
 }
 function run_draw(int $id, int $adminId): void {
-  @set_time_limit(120);
+  @set_time_limit(120); @ini_set('memory_limit', '1024M'); // কয়েক লাখ কার্ডেও যেন থামে না
   tx(function () use ($id, $adminId) {
     $d = row('SELECT * FROM draws WHERE id=? FOR UPDATE', [$id]);
     if (!$d || $d['status'] !== 'ready') throw new UserError('এই ড্র আগেই হয়ে গেছে।');
-    $plan = raffle_plan(raffle_base($d['title'])); if (!$plan) throw new UserError('এই র‍্যাফেলের ছক বসানো নেই। প্যানেলে লাকি ড্র থেকে আগে ছক বসান।');
-    $target = plan_target($plan, raffle_no($d['title'])); $all = prizes(); $used = array_keys(array_filter($plan['wins'])); $rules = array_values(array_intersect_key($all, array_flip($used)));
+    if ($d['target'] === null) throw new UserError('আগে প্যানেলে লাকি ড্র থেকে কয়টি সংখ্যা মিলবে সেটা বেছে দিন।'); $target = (int)$d['target'];
     $pool = rows('SELECT c.id,c.card_no,c.user_id,c.guest,c.holder_name name,c.holder_phone phone ' . pool_sql() . ' ORDER BY c.id', [now()]);
     if (!$pool) throw new UserError('ড্র করার মতো কোনো চালু কার্ড নেই।'); $last = (int)val('SELECT COALESCE(MAX(id),0) FROM notifications');
-    $num = make_number(array_column($pool, 'card_no'), $target, $used ? min($used) : 1); $max = 0;
-    foreach ($pool as $c) {
-      $m = match_run($c['card_no'], $num); $max = max($max, $m); if (!$target || $m < $target) continue; $p = $all[$target]; // জেতে শুধু এই ড্রয়ে বসানো পুরস্কার
-      q('INSERT INTO draw_winners (draw_id,coupon_id,user_id,card_no,name,phone,matches,title,prize) VALUES (?,?,?,?,?,?,?,?,?)',
-        [$id, $c['id'], $c['user_id'], $c['card_no'], $c['name'], $c['phone'], $m, $p['title'], $p['prize']]);
-      if ($c['user_id'] || $c['guest']) notify($c['user_id'] ? (int)$c['user_id'] : null, 'অভিনন্দন! আপনি জিতেছেন', $d['title'] . ': ' . implode(', ', array_filter(prize_label($p['title'], $p['prize'], $m, true))) . '। কার্ড ' . $c['card_no'], 'draws', $c['guest']);
+    $num = make_number(array_column($pool, 'card_no'), $target); if ($num === null) throw new UserError('এখন এত কার্ড আছে যে ঠিক ' . bn($target) . 'টিতে থামানো যাচ্ছে না। প্যানেলে লাকি ড্র থেকে ০ বা আরও বড় সংখ্যা বাছুন।');
+    $hit = $target ? array_values(array_filter($pool, fn($c) => match_run($c['card_no'], $num) === $target)) : []; // যাদের সবচেয়ে বেশি মিলেছে; পুরস্কার কে পাবে সেটা দোকানের নিয়মে, সিস্টেমে নয়
+    foreach ($hit as $c) {
+      q('INSERT INTO draw_winners (draw_id,coupon_id,user_id,card_no,name,phone,matches,title,prize) VALUES (?,?,?,?,?,?,?,?,?)', [$id, $c['id'], $c['user_id'], $c['card_no'], $c['name'], $c['phone'], $target, '', '']);
+      if (count($hit) <= 300 && ($c['user_id'] || $c['guest'])) notify($c['user_id'] ? (int)$c['user_id'] : null, 'আপনার কার্ডের নম্বর মিলেছে', $d['title'] . ': ' . prize_label('', '', $target, true)[0] . '। কার্ড ' . $c['card_no'], 'draws', $c['guest']);
     }
-    q("UPDATE draws SET status='done',winning_no=?,target=?,best=?,eligible=?,rules=?,admin_id=?,run_at=?,steps=?,opens=? WHERE id=?",
-      [$num, $target, $max, count($pool), json_encode($rules, JSON_UNESCAPED_UNICODE), $adminId, now(), json_encode(draw_steps($pool, $num)), date('Y-m-d H:i:s', time() + DRAW_HOLD), $id]);
+    q("UPDATE draws SET status='done',winning_no=?,best=?,eligible=?,rules='[]',admin_id=?,run_at=?,steps=?,opens=? WHERE id=?",
+      [$num, $target, count($pool), $adminId, now(), json_encode(draw_steps($pool, $num)), date('Y-m-d H:i:s', time() + DRAW_HOLD), $id]);
     q("UPDATE notifications SET created_at=? WHERE link='draws' AND created_at>=? AND id>? AND body LIKE ?", [date('Y-m-d H:i:s', time() + DRAW_HOLD), date('Y-m-d H:i:s', time() - 60), $last, addcslashes($d['title'], '%_\\') . ': %']);
   });
 }

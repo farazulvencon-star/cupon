@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // পুরোনো ডাটাবেজকে নতুন কোডের সঙ্গে মেলায়। একবারই চলে, মাঝপথে থামলে আবার চালালেও সমস্যা নেই।
-const SCHEMA = 23;
+const SCHEMA = 24;
 function upgrade_db(): void {
   if ((int)setting('schema') >= SCHEMA) return;
   try { val("SELECT GET_LOCK('cupon_schema',30)"); } catch (PDOException $e) {}
@@ -126,6 +126,10 @@ function upgrade_db(): void {
   if ($v < 23) { // ডেলিভারি চার্জ একবার নাকি আলাদা
     try { q('SELECT fee_each FROM products LIMIT 1')->fetchAll(); } catch (PDOException $e) { db()->exec('ALTER TABLE products ADD COLUMN fee_each TINYINT(1) NOT NULL DEFAULT 0'); }
     q("INSERT INTO settings (k,v) VALUES ('schema','23') ON DUPLICATE KEY UPDATE v=VALUES(v)");
+  }
+  if ($v < 24) { // প্রতিদিনের ড্র: লেখাগুলো প্যানেল থেকে বদলানো যায়; আগে মিলেছে এমন কার্ডও পরের ড্রতে থাকে
+    $has = settings(true); foreach (['draw_how_t' => "কীভাবে মিলবে", 'draw_how' => "কুপন অ্যাক্টিভ করুন: ১০ সংখ্যার একটি কার্ড নম্বর পাবেন।\nড্রয়ের দিন: ১০ সংখ্যার ড্র নম্বর একটা একটা করে উঠবে।\nমিলিয়ে দেখুন: প্রথম সংখ্যা থেকে সিরিয়ালি মিলতে হবে। যেখানে মিলবে না, গোনা সেখানেই শেষ।", 'draw_prize_t' => "পুরস্কার", 'draw_prize' => "", 'draw_terms_t' => "ড্রয়ের নিয়ম", 'draw_terms' => ""] as $k => $x) if (!isset($has[$k])) q('INSERT INTO settings (k,v) VALUES (?,?)', [$k, $x]);
+    q("DELETE FROM settings WHERE k='exclude_winners'"); q("INSERT INTO settings (k,v) VALUES ('schema','24') ON DUPLICATE KEY UPDATE v=VALUES(v)");
   }
   settings(true);
   try { val("SELECT RELEASE_LOCK('cupon_schema')"); } catch (PDOException $e) {}

@@ -37,19 +37,18 @@ function boot(): array {
   $s = settings();
   $rev = rev(); // আগে নেওয়া, যাতে মাঝপথে বদলালে অ্যাপ আবার আনে
   return [
-    'rev' => $rev, 'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','on_recharge','on_tutorial','bkash_number','bkash_how','recharge_note','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','exclude_winners','google_id'])),
+    'rev' => $rev, 'settings' => array_intersect_key($s, array_flip(['shop_name','logo','phone','facebook_url','notice','color_main','color_accent','delivery_fee','coupon_days','coupon_title','coupon_text','on_shop','on_coupon','on_draw','on_seller','on_points','ref_buy','on_recharge','on_tutorial','bkash_number','bkash_how','recharge_note','app_off','app_off_msg','min_order','whatsapp','help_text','pay_note','coupon_btn','google_id','draw_how_t','draw_how','draw_prize_t','draw_prize','draw_terms_t','draw_terms'])),
     'categories' => array_map(fn($r) => ints($r, ['id']), rows('SELECT id,name FROM categories WHERE active=1 ORDER BY sort,id')),
     'banners' => rows('SELECT title,sub,color,art,image,link FROM banners WHERE active=1 ORDER BY sort,id'),
     'products' => array_map(fn($r) => ints($r, ['id','category_id','price','old_price','stock','points','ref_points','fee','fee_each']),
       rows("SELECT p.id,p.category_id,p.name,p.unit,p.price,p.old_price,p.stock,p.description,p.image,p.art,p.images,p.specs,p.points,p.ref_points,p.fee,p.fee_each FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.id IS NULL OR c.active=1) ORDER BY p.sort,p.id")),
-    'prizes' => $s['on_draw'] === '1' ? array_map(fn($r) => shown(ints($r, ['matches']), false), rows('SELECT matches,title,prize FROM draw_rules ORDER BY matches DESC')) : [],
     'op_logos' => (object)array_filter(array_combine(array_keys(OPERATORS), array_map(fn($k) => $s['op_' . $k] ?? '', array_keys(OPERATORS)))),
     'offers' => recharge_on() ? array_map(fn($r) => ints($r, ['id','price','points']), rows('SELECT id,title,operator,details,price,points FROM recharge_offers WHERE active=1 ORDER BY sort,price,id')) : [],
     'push' => push_conf(),
     'tutorials' => $s['on_tutorial'] === '1' ? rows('SELECT id,yt,title,about FROM tutorials WHERE active=1 ORDER BY sort,id LIMIT 100') : [],
     'lives' => $s['on_draw'] === '1' ? rows('SELECT day,yt,title FROM lives ORDER BY day DESC,id DESC LIMIT 60') : [],
-    'draws' => $l = draws(),
-    'plans' => plans($l),
+    'draws' => draws(),
+    'prizes' => [], // খোলা থাকা পুরোনো অ্যাপ নতুন হওয়ার আগ পর্যন্ত এটা খোঁজে
   ];
 }
 // ড্রয়ের ফল সবাই দেখতে পারে; মোবাইল নম্বরের মাঝখান ঢাকা থাকে
@@ -60,23 +59,12 @@ function draws(): array {
   $won = []; if ($all) foreach (rows('SELECT * FROM draw_winners WHERE draw_id IN (' . implode(',', array_fill(0, count($all), '?')) . ') ORDER BY matches DESC,id', array_column($all, 'id')) as $w) $won[$w['draw_id']][] = $w;
   foreach ($all as $d) {
     $d['id'] = (int)$d['id']; $wait = $d['status'] === 'done' && $d['opens'] !== null && $d['opens'] > now(); unset($d['opens']);
-    if ($wait) { $d['status'] = 'ready'; $d['winning_no'] = $d['run_at'] = null; $d['winners'] = []; $l[] = $d; continue; }
+    if ($wait) { $d['status'] = 'ready'; $d['winning_no'] = $d['run_at'] = null; $d['winners'] = []; $d['matched'] = 0; $l[] = $d; continue; }
     $d['winners'] = array_map(fn($w) => shown(['card_no' => $w['card_no'], 'phone' => substr($w['phone'], 0, 3) . '*****' . substr($w['phone'], -3), 'matches' => (int)$w['matches'], 'title' => $w['title'], 'prize' => $w['prize']], true),
-      array_slice($won[$d['id']] ?? [], 0, 100));
+      array_slice($won[$d['id']] ?? [], 0, 100)); $d['matched'] = count($won[$d['id']] ?? []);
     $l[] = $d;
   }
   return $l;
-}
-// প্রতিটি র‍্যাফেলে কোন পুরস্কার কয়বার উঠবে আর কয়বার উঠে গেছে। কত নম্বর ড্রতে উঠবে সেটা অ্যাপে যায় না।
-function plans(array $draws): array {
-  $o = []; $rules = prizes();
-  $done = []; foreach ($draws as $d) { $b = raffle_base($d['title']); $done[$b] ??= []; if ($d['status'] === 'done') $done[$b][] = raffle_no($d['title']); }
-  foreach ($done as $b => $nos) {
-    if (!$p = raffle_plan((string)$b)) continue; $w = [];
-    foreach ($p['wins'] as $m => $l) if ($l) $w[] = shown(['matches' => (int)$m, 'title' => $rules[$m]['title'], 'prize' => $rules[$m]['prize']], false) + [ 'times' => count($l), 'given' => count(array_filter($l, fn($n) => $nos && $n <= max($nos)))];
-    $o[] = ['name' => (string)$b, 'total' => $p['total'], 'wins' => $w];
-  }
-  return $o;
 }
 function my_orders(string $col, $id): array {
   $orders = array_map(fn($o) => ints($o, ['id','total','delivery','points']) + ['items' => []], rows("SELECT id,total,delivery,status,created_at,(SELECT COALESCE(SUM(i.points*i.qty),0) FROM order_items i WHERE i.order_id=orders.id) points FROM orders WHERE $col=? ORDER BY id DESC LIMIT 50", [$id]));

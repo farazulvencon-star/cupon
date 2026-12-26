@@ -17,18 +17,16 @@ function stage_result(int $id): array {
   return ['steps' => $st, 'number' => $d['winning_no'], 'eligible' => (int)$d['eligible'], 'best' => (int)$d['best'], 'winners' => array_map(fn($w) => ['card' => $w['card_no'], 'name' => $w['name'],
     'phone' => hide_phone($w['phone']), 'm' => (int)$w['matches'], 'hit' => match_cells($w['card_no'], $d['winning_no'], (int)$w['matches']), 'title' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[0], 'prize' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[1]], rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id', [$id]))];
 }
-// মহড়া: বানানো নাম ও নম্বর, কিছু সেভ হয় না
+// মহড়া: বানানো নাম ও নম্বর, সর্বোচ্চ ৪টি মেলে; কিছু সেভ হয় না
 function stage_demo(): array {
-  $rules = rows('SELECT * FROM draw_rules ORDER BY matches DESC'); $num = random_digits(10); $w = [];
-  foreach (array_slice($rules, 0, 3) as $i => $r) for ($k = 0; $k <= $i; $k++) {
-    $c = number_like($num, (int)$r['matches']);
-    $w[] = ['card' => $c, 'name' => 'নমুনা নাম ' . bn(count($w) + 1), 'phone' => '017*****' . random_int(100, 999), 'm' => (int)$r['matches'], 'hit' => match_cells($c, $num, 0), 'title' => prize_label($r['title'], $r['prize'], (int)$r['matches'], true)[0], 'prize' => prize_label($r['title'], $r['prize'], (int)$r['matches'], true)[1]];
+  $num = random_digits(10); $all = [];
+  for ($i = 0; $i < 250; $i++) {
+    for ($m = 0; $m < 4 && ($i < 3 || random_int(0, 99) < 45); $m++); $c = substr($num, 0, $m);
+    do { $x = (string)random_int($m ? 0 : 1, 9); } while ($x === $num[$m]); for ($c .= $x; strlen($c) < 10;) $c .= random_int(0, 9);
+    $all[] = ['card' => $c, 'name' => 'নমুনা নাম ' . bn($i + 1), 'phone' => '017*****' . random_int(100, 999)];
   }
-  $all = array_map(fn($x) => ['card' => $x['card'], 'name' => $x['name'], 'phone' => $x['phone']], $w);
-  for ($i = count($all); $i < 250; $i++) { for ($m = 0; $m < 6 && random_int(0, 99) < 45; $m++); $all[] = ['card' => number_like($num, $m), 'name' => 'নমুনা নাম ' . bn($i + 1), 'phone' => '017*****' . random_int(100, 999)]; }
-  shuffle($all);
-  $st = []; for ($k = 0; $k <= 10; $k++) { $l = array_values(array_filter($all, fn($x) => match_run($x['card'], $num) >= $k)); $st[] = ['p' => count($l), 'c' => count($l), 'l' => $k ? $l : []]; }
-  return ['steps' => $st, 'number' => $num, 'eligible' => 250, 'best' => 10, 'winners' => $w];
+  shuffle($all); $st = []; for ($k = 0; $k <= 10; $k++) { $l = array_values(array_filter($all, fn($x) => match_run($x['card'], $num) >= $k)); $st[] = ['p' => count($l), 'c' => count($l), 'l' => $k ? $l : []]; }
+  return ['steps' => $st, 'number' => $num, 'eligible' => 250, 'best' => 4, 'winners' => array_map(fn($x) => $x + ['m' => 4, 'hit' => match_cells($x['card'], $num, 0), 'title' => prize_label('', '', 4, true)[0], 'prize' => ''], $st[4]['l'])];
 }
 
 try {
@@ -43,14 +41,11 @@ try {
     if (!$d) throw new UserError('ড্র পাওয়া যায়নি।');
     if ($do === 'run') { run_draw($id, (int)$me['id']); logit('ড্র সম্পন্ন: ' . $d['title']); $out(stage_result($id)); }
     if ($do === 'shown') { open_draw($id); $out(['ok' => 1]); }
-    if ($do === 'next') { // একই নামে পরের ড্র: "মেগা ড্র" -> "মেগা ড্র (২)"
-      [$new, $t] = next_round(raffle_base($d['title'])); $out(['id' => $new, 'title' => $t, 'pool' => pool_count()]);
-    }
     throw new UserError('অজানা অনুরোধ।');
   } catch (UserError $e) { $out(['error' => $e->getMessage()], 422); }
 
   $demo = !$d; if ($id && !$d) go('?p=draws');
-  $data = ['csrf' => csrf(), 'demo' => $demo, 'pool' => $demo ? 0 : pool_count(), 'held' => $d && $d['opens'] !== null && $d['opens'] > now(), 'result' => $d && $d['status'] === 'done' ? stage_result($id) : null];
+  $data = ['csrf' => csrf(), 'demo' => $demo, 'pool' => $demo ? 0 : pool_count(), 'set' => $demo || $d['target'] !== null || $d['status'] === 'done', 'held' => $d && $d['opens'] !== null && $d['opens'] > now(), 'result' => $d && $d['status'] === 'done' ? stage_result($id) : null];
 } catch (PDOException $e) { error_log((string)$e); http_response_code(500); exit('ডাটাবেজে সমস্যা হয়েছে।'); }
 ?><!DOCTYPE html>
 <html lang="bn">
@@ -83,9 +78,8 @@ try {
     <button id="step" class="big" hidden></button>
     <button id="back" hidden>ড্রতে ফিরুন</button>
     <button id="again" hidden>আবার দেখান</button>
-    <button id="next" hidden>পরের ড্র</button>
   </nav>
-  <p class="keys"><kbd>Space</kbd> শুরু ও পরের নম্বর <kbd>N</kbd> পরের ড্র <kbd>F</kbd> ফুলস্ক্রিন <kbd>M</kbd> শব্দ <kbd>S</kbd> দ্রুত</p>
+  <p class="keys"><kbd>Space</kbd> শুরু ও পরের নম্বর <kbd>F</kbd> ফুলস্ক্রিন <kbd>M</kbd> শব্দ <kbd>S</kbd> দ্রুত</p>
 </main>
 <div class="tools"><button id="skip" hidden>দ্রুত</button><button id="pace"></button><button id="mute" aria-pressed="false">শব্দ বন্ধ</button><button id="full">ফুলস্ক্রিন</button><a href="./?p=draws">প্যানেল</a></div>
 </body>

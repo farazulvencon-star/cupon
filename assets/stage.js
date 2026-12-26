@@ -240,7 +240,7 @@ function ticket(w, delay) {
 async function winners(r) {
   var box = $('#win'), by = {}, keys = [];
   r.winners.forEach(function (w) { var k = w.title; if (!by[k]) { by[k] = []; keys.push(k); } by[k].push(w); });
-  if (!keys.length) { box.appendChild(el('h2', '', 'এবার কারও নম্বর মেলেনি')); box.appendChild(el('p', '', 'সবচেয়ে বেশি মিল ছিল ' + bn(r.best) + 'টি। পরের ড্রতে আবার সুযোগ!')); say(''); tone(392, 0, .5, .25); tone(330, .3, .8, .25); return; }
+  if (!keys.length) { box.appendChild(el('h2', '', 'এবার কারও নম্বর মেলেনি')); box.appendChild(el('p', '', r.best ? 'সবচেয়ে বেশি মিল ছিল ' + bn(r.best) + 'টি' : 'প্রথম সংখ্যাতেই সবাই বাদ')); say(''); tone(392, 0, .5, .25); tone(330, .3, .8, .25); return; }
   keys.reverse(); // কম মিল আগে, সবচেয়ে বেশি মিল সবার শেষে
   for (var i = 0; i < keys.length; i++) {
     var l = by[keys[i]], top = i === keys.length - 1, max = innerWidth < innerHeight ? 4 : 8; box.textContent = ''; say('');
@@ -249,13 +249,13 @@ async function winners(r) {
     var pp = el('div', 'people'); l.slice(0, max).forEach(function (w, k) { pp.appendChild(ticket(w, .25 + k * .18)); }); if (l.length > max) pp.appendChild(el('span', 'more', 'আরও ' + bn(l.length - max) + ' জন')); box.appendChild(pp);
     fanfare(top); burst(top ? 220 : 70); if (top) { await wait(1400); burst(160); } await wait(top ? 1200 : 4200);
   }
-  say('অভিনন্দন! মোট বিজয়ী ' + bn(r.winners.length) + ' জন');
+  say('মোট ' + bn(r.winners.length) + 'টি কার্ড');
 }
 function post(act) {
   var f = new FormData(); f.append('do', act); f.append('csrf', C.csrf);
   return fetch(location.href, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); return j; }); }, function () { throw new Error('সার্ভারে পৌঁছানো যায়নি। পাতাটা রিফ্রেশ করে দেখুন ড্র হয়েছে কি না।'); });
 }
-function ui(run) { busy = run; $('#go').hidden = run || (!!result && !C.demo); $('#again').hidden = run || !result; $('#next').hidden = run || !result || C.demo; $('#step').hidden = $('#back').hidden = true; $('#skip').hidden = !run; size(); }
+function ui(run) { busy = run; $('#go').hidden = run || (!!result && !C.demo); $('#again').hidden = run || !result; $('#step').hidden = $('#back').hidden = true; $('#skip').hidden = !run; size(); }
 async function play(get) {
   if (busy) return; audio(); speed = 1; reset(); ui(true);
   try { var both = await Promise.all([get(), count()]); result = both[0]; await show(result); if (!C.demo) await post('shown').then(function (x) { C.held = false; return x; }).catch(function () { return wait(2500).then(function () { return post('shown'); }); }).catch(function () { say('ফল অ্যাপে পাঠানো যায়নি। ইন্টারনেট দেখে "আবার দেখান" চাপুন, নইলে এক ঘণ্টা পর নিজে যাবে।'); }); }
@@ -265,9 +265,6 @@ async function play(get) {
 $('#go').onclick = function () { play(function () { return post(C.demo ? 'demo' : 'run'); }); };
 $('#step').onclick = $('#back').onclick = function () { if (go) go(); };
 $('#again').onclick = function () { play(function () { return Promise.resolve(result); }); };
-$('#next').onclick = function () { var b = this; b.disabled = true; post('next').then(function (r) { // পাতা না বদলে, যাতে ফুলস্ক্রিন থেকে যায়
-    b.disabled = false; history.replaceState(null, '', 'stage.php?id=' + r.id); document.title = r.title; result = null; C.held = false; C.pool = r.pool; reset(); ui(false); idle();
-  }, function (e) { b.disabled = false; say(e.message); }); };
 $('#pace').onclick = function () { pace = PACE[(PACE.indexOf(pace) + 1) % PACE.length]; try { localStorage.pace2 = pace; } catch (e) {} paceUi(); }; paceUi();
 $('#skip').onclick = function () { speed = B.contains('dark') && !$('#cands .win') ? 60 : 6; };
 $('#mute').onclick = function () { muted = !muted; if (out) out.gain.value = muted ? 0 : .5; $('#mute').setAttribute('aria-pressed', muted); $('#mute').textContent = muted ? 'শব্দ চালু' : 'শব্দ বন্ধ'; };
@@ -276,8 +273,8 @@ var qt; function wake() { B.remove('quiet'); clearTimeout(qt); qt = setTimeout(f
 addEventListener('mousemove', wake); addEventListener('touchstart', wake); addEventListener('resize', function () { size(); refit(); if (live.length) place(); });
 
 function idle() {
-  say(C.demo ? 'শব্দ ও পর্দা ঠিক আছে কি না দেখে নিন' : result ? C.held ? 'এই ড্র মাঝপথে থেমেছিল। "আবার দেখান" চেপে শুরু থেকে দেখান, তারপর ফল অ্যাপে যাবে।' : 'এই ড্র হয়ে গেছে' : C.pool ? '' : 'ড্র করার মতো কোনো চালু কার্ড নেই');
-  $('#go').disabled = !C.demo && !result && !C.pool;
+  say(C.demo ? 'শব্দ ও পর্দা ঠিক আছে কি না দেখে নিন' : result ? C.held ? 'এই ড্র মাঝপথে থেমেছিল। "আবার দেখান" চেপে শুরু থেকে দেখান, তারপর ফল অ্যাপে যাবে।' : 'এই ড্র হয়ে গেছে' : !C.set ? 'আগে প্যানেলে কয়টি সংখ্যা মিলবে সেটা বেছে দিন' : C.pool ? '' : 'ড্র করার মতো কোনো চালু কার্ড নেই');
+  $('#go').disabled = !C.demo && !result && (!C.pool || !C.set);
 }
 
 /* কিবোর্ড: Space বা Enter দিয়ে শুরু, ড্র হয়ে গেলে আবার দেখান */
@@ -286,7 +283,7 @@ function main() { if (go) return go(); if (busy) return; if (result && !C.demo) 
 document.addEventListener('keydown', function (e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return; var k = e.key.toLowerCase(), enter = k === ' ' || k === 'enter';
   if (enter && !B.contains('fs') && document.activeElement.closest('.tools')) return; // নিচের ছোট বাটন ট্যাব দিয়ে ধরা থাকলে সেটাই চলবে
-  var act = enter ? main : { n: function () { press('#next'); }, f: function () { press('#full'); }, m: function () { press('#mute'); }, s: function () { press('#skip'); }, t: function () { press('#pace'); if (B.contains('fs')) { say('প্রতি নম্বরে ' + bn(pace) + ' সেকেন্ড'); setTimeout(function () { if (/সেকেন্ড$/.test($('#say').textContent)) say(''); }, 1500); } } }[k];
+  var act = enter ? main : { f: function () { press('#full'); }, m: function () { press('#mute'); }, s: function () { press('#skip'); }, t: function () { press('#pace'); if (B.contains('fs')) { say('প্রতি নম্বরে ' + bn(pace) + ' সেকেন্ড'); setTimeout(function () { if (/সেকেন্ড$/.test($('#say').textContent)) say(''); }, 1500); } } }[k];
   if (act) { e.preventDefault(); if (!e.repeat) act(); }
 });
 document.addEventListener('keyup', function (e) { if (e.key === ' ' && !document.activeElement.closest('.tools')) e.preventDefault(); });
