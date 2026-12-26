@@ -282,7 +282,7 @@ function doneDraws() { return draws().filter(function (d) { return d.status === 
 // যেসব ড্রতে কারও মিলেছে, নতুনটা আগে
 function winners() { return doneDraws().filter(function (d) { return d.winners.length; }); }
 // নিয়মের এই লাইনটা প্যানেল থেকে বদলানো বা মোছা যায় না: কাস্টমারের জানা দরকার ফল পুরোপুরি এলোমেলো নয়
-var DRAW_NOTE = 'প্রতিদিনের ড্র ও ফল দেখতে আমাদের ফেসবুক লাইভের সাথে যুক্ত থাকুন';
+var DRAW_NOTE = '';
 // প্যানেলে লেখা ধাপ: প্রতি লাইনে একটা, ":" এর আগের অংশ মোটা
 function steps(t) { return '<ol class="st">' + t.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) { var i = l.indexOf(':'); return '<li>' + (i > 0 && i < 50 ? '<b>' + esc(l.slice(0, i)) + '</b>' + esc(l.slice(i + 1).trim()) : esc(l)) + '</li>'; }).join('') + '</ol>'; }
 // প্রথম সংখ্যা থেকে সিরিয়ালি কয়টি মিলেছে; প্রথম অমিলেই গোনা শেষ
