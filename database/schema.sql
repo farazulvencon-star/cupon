@@ -43,7 +43,7 @@ CREATE TABLE products (
   name VARCHAR(120) NOT NULL, unit VARCHAR(60) NOT NULL DEFAULT '', price INT UNSIGNED NOT NULL, old_price INT UNSIGNED NULL,
   stock INT NULL, description TEXT NOT NULL, image VARCHAR(120) NOT NULL DEFAULT '', art VARCHAR(40) NOT NULL DEFAULT '',
   sort INT NOT NULL DEFAULT 0, active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL,
-  images VARCHAR(200) NOT NULL DEFAULT '', specs VARCHAR(2000) NOT NULL DEFAULT '', points INT UNSIGNED NOT NULL DEFAULT 0, ref_points INT UNSIGNED NOT NULL DEFAULT 0, -- বাড়তি ছবি (কমা দিয়ে), আর "নাম: তথ্য" লাইন
+  images VARCHAR(200) NOT NULL DEFAULT '', specs VARCHAR(2000) NOT NULL DEFAULT '', points INT UNSIGNED NOT NULL DEFAULT 0, ref_points INT UNSIGNED NOT NULL DEFAULT 0, fee INT UNSIGNED NULL, -- fee: এই পণ্যের ডেলিভারি চার্জ, NULL হলে সাধারণটা; বাড়তি ছবি (কমা দিয়ে), আর "নাম: তথ্য" লাইন
   CONSTRAINT fk_pro_cat FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
   CONSTRAINT fk_pro_sel FOREIGN KEY (seller_id) REFERENCES sellers(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -165,7 +165,7 @@ CREATE TABLE audit (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO settings (k,v) VALUES
-('schema','21'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
+('schema','22'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
 ('delivery_fee','0'),('coupon_days','90'),('coupon_title','কুপন কার্ড আছে?'),('coupon_text','কুপন নম্বর দিয়ে লাকি ড্রয়ের ১০ সংখ্যার কার্ড নম্বর নিন।'),
 ('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('on_points','1'),('ref_buy','1'),('on_recharge','1'),('on_tutorial','1'),('bkash_how','সেন্ড মানি'),('recharge_note','টাকা মিলে গেলে ৩০ মিনিটের মধ্যে রিচার্জ পাবেন।'),('exclude_winners','1');
 INSERT INTO draw_rules (matches,title,prize,chance) VALUES (10,'প্রথম পুরস্কার','',1),(9,'দ্বিতীয় পুরস্কার','',5),(8,'তৃতীয় পুরস্কার','',20);
