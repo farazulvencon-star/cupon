@@ -2,7 +2,7 @@
 if ($do === 'pass') {
   if (!password_verify(post('now'), val('SELECT pass FROM admins WHERE id=?', [$me['id']]))) throw new UserError('এখনকার পাসওয়ার্ড ঠিক নেই।');
   if (strlen(post('new')) < 10) throw new UserError('নতুন পাসওয়ার্ড অন্তত ১০ অক্ষরের দিন।');
-  q('UPDATE admins SET pass=? WHERE id=?', [password_hash(post('new'), PASSWORD_DEFAULT), $me['id']]); logit('নিজের পাসওয়ার্ড বদল'); flash('পাসওয়ার্ড বদলেছে।'); go('?p=admins');
+  $np = password_hash(post('new'), PASSWORD_DEFAULT); q('UPDATE admins SET pass=? WHERE id=?', [$np, $me['id']]); $_SESSION['mark'] = pass_mark($np); session_regenerate_id(true); logit('নিজের পাসওয়ার্ড বদল'); flash('পাসওয়ার্ড বদলেছে। অন্য কোথাও এই অ্যাকাউন্টে লগইন করা থাকলে সেটা বের হয়ে গেছে।'); go('?p=admins');
 }
 if ($do === 'add') {
   $m = strtolower(text(post('email'), 120)); if (!filter_var($m, FILTER_VALIDATE_EMAIL)) throw new UserError('সঠিক ইমেইল দিন।'); if (strlen(post('new')) < 10) throw new UserError('পাসওয়ার্ড অন্তত ১০ অক্ষরের দিন।');

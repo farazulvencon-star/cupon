@@ -32,7 +32,7 @@ function shown(array $r, bool $won): array { [$r['title'], $r['prize']] = prize_
 // তথ্যের চিহ্ন: প্যানেলের বদল, আর যে ড্রয়ের ফল অ্যাপে দেখানোর সময় হয়েছে
 function rev(): string { return setting('rev') . '-' . val("SELECT MAX(run_at) FROM draws WHERE status='done' AND (opens IS NULL OR opens<=?)", [now()]); }
 // অ্যাপের কোডের চিহ্ন: নতুন আপডেট এলে বদলায়
-function app_ver(): string { $r = dirname(__DIR__); $h = ''; foreach (['index.html', 'assets/app/app.js', 'assets/app/api.js', 'assets/app/art.js', 'assets/app/style.css', 'assets/app/banner.css'] as $f) $h .= @md5_file("$r/$f"); return substr(md5($h), 0, 12); }
+function app_ver(): string { $r = dirname(__DIR__); $h = ''; foreach (['index.html', 'assets/app/app.js', 'assets/app/api.js', 'assets/app/art.js', 'assets/app/style.css', 'assets/app/banner.css', 'assets/app/web.css'] as $f) $h .= @md5_file("$r/$f"); return substr(md5($h), 0, 12); }
 function boot(): array {
   $s = settings();
   $rev = rev(); // আগে নেওয়া, যাতে মাঝপথে বদলালে অ্যাপ আবার আনে
@@ -119,21 +119,21 @@ try {
   switch ($a) {
     case 'boot': out(boot());
     case 'register':
-      throttle('reg:' . ip(), 10, 60);
+      throttle('reg:' . ip(), 60, 60); // মোবাইল নেটে অনেক কাস্টমারের আইপি এক, তাই আইপির সীমা ঢিলা
       $name = text($in['name'] ?? '', 80, 'নাম লিখুন।'); $ph = phone($in['phone'] ?? ''); $pw = (string)($in['pass'] ?? '');
       if (strlen($pw) < 6 || strlen($pw) > 72) throw new UserError('পাসওয়ার্ড অন্তত ৬ অক্ষরের দিন।');
       try { q('INSERT INTO users (name,phone,pass,created_at) VALUES (?,?,?,?)', [$name, $ph, password_hash($pw, PASSWORD_DEFAULT), now()]); }
       catch (PDOException $e) { if (dup($e)) throw new UserError('এই নম্বরে আগেই অ্যাকাউন্ট আছে। লগইন করুন।'); throw $e; }
       $id = (int)db()->lastInsertId(); claim_guest($id, $ph, guest()); out(['token' => token($id)]);
     case 'login':
-      $ph = phone($in['phone'] ?? ''); throttle('login:' . $ph, 8, 15); throttle('loginip:' . ip(), 40, 15);
+      $ph = phone($in['phone'] ?? ''); throttle('login:' . $ph, 8, 15); throttle('loginip:' . ip(), 150, 15);
       $u = row('SELECT * FROM users WHERE phone=?', [$ph]);
       if (!$u || !password_verify((string)($in['pass'] ?? ''), $u['pass'])) throw new UserError('মোবাইল নম্বর বা পাসওয়ার্ড ঠিক নেই।');
       if ($u['blocked']) throw new UserError('এই অ্যাকাউন্ট বন্ধ আছে। দোকানের সঙ্গে যোগাযোগ করুন।');
       q('DELETE FROM attempts WHERE k=?', ['login:' . $ph]);
       claim_guest((int)$u['id'], $ph, guest()); out(['token' => token((int)$u['id'])]);
     case 'google': // গুগলেই ঢোকা শেষ, মোবাইল নম্বর লাগে না। লগইন করা থাকলে সেই অ্যাকাউন্টে গুগল যুক্ত হয়
-      throttle('google:' . ip(), 60, 15); $me = logged();
+      throttle('google:' . ip(), 200, 15); $me = logged();
       $g = google_check((string)($in['cred'] ?? ''), (string)($_SERVER['HTTP_X_GUEST'] ?? '')); $u = row('SELECT * FROM users WHERE google_sub=?', [$g['sub']]);
       if ($me) {
         if ($u && (int)$u['id'] !== (int)$me['id']) throw new UserError('এই গুগল অ্যাকাউন্ট দিয়ে আগেই আরেকটা অ্যাকাউন্ট খোলা আছে।');
@@ -142,7 +142,7 @@ try {
         out(['ok' => 1]);
       }
       if (!$u) {
-        throttle('reg:' . ip(), 30, 60);
+        throttle('reg:' . ip(), 60, 60);
         try { q("INSERT INTO users (name,phone,pass,google_sub,email,created_at) VALUES (?,NULL,'',?,?,?)", [$g['name'] !== '' ? $g['name'] : 'কাস্টমার', $g['sub'], $g['email'], now()]); } catch (PDOException $e) { if (!dup($e)) throw $e; }
         $u = row('SELECT * FROM users WHERE google_sub=?', [$g['sub']]); if (!$u) throw new UserError('আবার চেষ্টা করুন।');
       }
@@ -155,7 +155,7 @@ try {
     case 'logout': q('DELETE FROM tokens WHERE hash=?', [hash('sha256', $_SERVER['HTTP_X_TOKEN'] ?? '')]); out(['ok' => 1]);
     case 'push': // অ্যাপের ফোন নিজের ঠিকানা দেয়; লগইন বদলালে আবার দেয়
       $t = (string)($in['token'] ?? ''); if (!preg_match('/^[\w:.-]{20,500}$/D', $t)) throw new UserError('টোকেন ঠিক নেই।');
-      throttle('push:' . ip(), 120, 15); $u = logged(); $gst = $u ? null : guest(); if (!$u && !$gst) throw new UserError('ফোন চেনা যায়নি।');
+      throttle('push:' . ip(), 600, 15); $u = logged(); $gst = $u ? null : guest(); if (!$u && !$gst) throw new UserError('ফোন চেনা যায়নি।');
       q('INSERT INTO push_tokens (hash,token,user_id,guest,seen_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),guest=VALUES(guest),seen_at=VALUES(seen_at)', [hash('sha256', $t), $t, $u ? (int)$u['id'] : null, $gst, now()]); out(['ok' => 1]);
     case 'pulse': register_shutdown_function(function () { try { push_later(); } catch (Throwable $e) { error_log((string)$e); } }); // খোলা অ্যাপ কয়েক সেকেন্ড পরপর ডাকে, তাই খুব হালকা
       $u = logged(); [$c, $i, $s] = $u ? ['user_id', (int)$u['id'], $u['created_at']] : ['guest', guest() ?? '', date('Y-m-d H:i:s', time() - 30 * 86400)];
@@ -173,7 +173,7 @@ try {
     case 'seen': $u = user(); q('UPDATE users SET notes_seen=(SELECT COALESCE(MAX(id),0) FROM notifications) WHERE id=?', [$u['id']]); out(['ok' => 1]);
     case 'order': $u = logged(); need('on_shop');
       text($in['name'] ?? '', 80, 'নাম লিখুন।'); $ph = phone($in['phone'] ?? '');
-      $keys = $u ? ['order:' . $u['id'] => 20] : ['orderip:' . ip() => 40, 'orderph:' . $ph => 10]; // শুধু সফল অর্ডার গোনা হয়
+      $keys = $u ? ['order:' . $u['id'] => 20] : ['orderip:' . ip() => 150, 'orderph:' . $ph => 10]; // শুধু সফল অর্ডার গোনা হয়
       foreach ($keys as $k => $max) throttle_check($k, $max, 60);
       $r = place_order($u, $in, guest()); foreach ($keys as $k => $max) throttle_hit($k);
       if (val('SELECT COUNT(*) FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? AND p.stock IS NOT NULL', [$r['id']])) bump(); // স্টক কমেছে
@@ -183,8 +183,8 @@ try {
     case 'sync': out(sync_cards($in));
     case 'activate': need('on_coupon'); out(activate_coupon(logged(), $in, guest()));
     case 'recharge': $u = logged(); if (setting('app_off') === '1' || !recharge_on()) throw new UserError('রিচার্জ এখন বন্ধ আছে। টাকা পাঠিয়ে থাকলে দোকানে যোগাযোগ করুন।');
-      $key = 'rech:' . ($u ? $u['id'] : ip()); throttle_check($key, 30, 60); $r = place_recharge($u ? (int)$u['id'] : null, guest(), $in); throttle_hit($key); out($r);
-    case 'redeem': $u = logged(); need('on_coupon'); throttle('redeem:' . ($u ? $u['id'] : ip()), 60, 60); out(points_to_coupons($u, guest(), $in));
+      $key = 'rech:' . ($u ? $u['id'] : substr(guest() ?? ip(), 0, 40)); throttle_check('rechip:' . ip(), 150, 60); throttle_hit('rechip:' . ip()); throttle_check($key, 30, 60); $r = place_recharge($u ? (int)$u['id'] : null, guest(), $in); throttle_hit($key); out($r);
+    case 'redeem': $u = logged(); need('on_coupon'); throttle('redeem:' . ($u ? $u['id'] : substr(guest() ?? ip(), 0, 40)), 60, 60); out(points_to_coupons($u, guest(), $in));
     case 'seller': $u = user(); need('on_seller'); throttle('seller:' . $u['id'], 10, 60); add_seller($in, (int)$u['id'], 'pending'); out(['ok' => 1]);
   }
   out(['error' => 'অজানা অনুরোধ।'], 404);

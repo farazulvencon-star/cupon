@@ -331,8 +331,8 @@ function activate_coupon(?array $user, array $in, ?string $guest = null, bool $q
   $code = code_text($in['code'] ?? '');
   if (strlen($code) !== 12) throw new UserError('কুপন নম্বরের ১২টি ঘর পুরো লিখুন।');
   $name = text($in['name'] ?? '', 80, 'আপনার নাম লিখুন।'); $ph = phone($in['phone'] ?? ''); $uid = $user ? (int)$user['id'] : null; if ($uid) $guest = null;
-  $key = 'act:' . ip(); throttle_check($key, 60, 30);
-  $bad = function (string $m) use ($key) { throttle_hit($key); throw new UserError($m); };
+  $keys = ['act:' . ip() => 200, 'actph:' . $ph => 25]; foreach ($keys as $k => $max) throttle_check($k, $max, 30); // শুধু ভুল কুপন গোনা হয়
+  $bad = function (string $m) use ($keys) { foreach ($keys as $k => $x) throttle_hit($k); throw new UserError($m); };
   $c = row('SELECT * FROM coupons WHERE code=?', [$code]);
   if (!$c || ($c['status'] === 'blocked' && $c['card_no'] === null)) $bad('এই নম্বরের কোনো চালু কুপন নেই। কুপনের সঙ্গে মিলিয়ে আবার লিখুন।');
   if ($c['card_no'] !== null) {
@@ -360,7 +360,7 @@ function activate_coupon(?array $user, array $in, ?string $guest = null, bool $q
 function find_cards(array $in): array {
   $ph = phone($in['phone'] ?? ''); $d = code_text($in['last4'] ?? '');
   if (strlen($d) !== 4 && strlen($d) !== 12) throw new UserError('কুপন নম্বরের শেষ ৪টি লিখুন।');
-  $keys = ['find:' . $ph => 6, 'findip:' . ip() => 40]; foreach ($keys as $k => $max) throttle_check($k, $max, 30);
+  $keys = ['find:' . $ph => 6, 'findip:' . ip() => 100]; foreach ($keys as $k => $max) throttle_check($k, $max, 30);
   $l = rows('SELECT code,card_no,status,activated_at,expires_at FROM coupons WHERE holder_phone=? AND card_no IS NOT NULL ORDER BY activated_at DESC,id DESC LIMIT 200', [$ph]);
   $ok = false; foreach ($l as $c) if (str_ends_with($c['code'], $d)) $ok = true;
   if (!$ok) { foreach ($keys as $k => $max) throttle_hit($k); throw new UserError('মোবাইল নম্বর আর কুপন নম্বর মিলছে না। দুটোই আবার দেখে লিখুন।'); }

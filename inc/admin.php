@@ -11,7 +11,13 @@ header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-in
 
 function csrf(): string { return $_SESSION['csrf'] ??= bin2hex(random_bytes(20)); }
 function check_csrf(): void { if (!hash_equals(csrf(), (string)($_POST['csrf'] ?? ''))) throw new UserError('পাতাটা পুরোনো হয়ে গেছে। আবার চেষ্টা করুন।'); }
-function me(): ?array { return isset($_SESSION['admin']) ? row('SELECT id,name,email FROM admins WHERE id=?', [$_SESSION['admin']]) : null; }
+// পাসওয়ার্ড বদলালে অন্য কম্পিউটারে খোলা থাকা লগইন আর চলে না
+function pass_mark(string $hash): string { return substr(hash('sha256', $hash), 0, 24); }
+function me(): ?array {
+  if (!isset($_SESSION['admin']) || !($a = row('SELECT id,name,email,pass FROM admins WHERE id=?', [$_SESSION['admin']]))) return null;
+  if (!hash_equals($_SESSION['mark'] ??= pass_mark($a['pass']), pass_mark($a['pass']))) { $_SESSION = []; return null; }
+  unset($a['pass']); return $a;
+}
 function me_mail(): string { return me()['email'] ?? ''; }
 function flash(string $m, bool $bad = false): void { $_SESSION['flash'] = [$m, $bad]; }
 function go(string $to): never { header('Location: ./' . $to); exit; }

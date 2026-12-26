@@ -1,0 +1,40 @@
+# Play Store-এর জন্য সই ছাড়া ফাইল বানায়, আর আসল (release) অ্যাপটা নকল ফোনে একবার খুলে দেখে। সই করা হয় এখানকার বাইরে, তাই গোপন চাবি এখানে লাগে না।
+name: Android release check
+on:
+  push: { branches: [main], paths: ['android/**', '.github/workflows/android-release.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: android-release, cancel-in-progress: true }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unsigned bundle and APK
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon lintRelease bundleRelease assembleRelease
+          mkdir -p ../out && cp app/build/outputs/bundle/release/app-release.aab ../out/ && cp app/build/outputs/apk/release/app-release-unsigned.apk ../out/
+          cp app/build/reports/lint-results-release.txt ../out/ 2>/dev/null || true
+      - name: Open the release app on an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"; BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks android/app/test.keystore --ks-pass pass:android --out /tmp/r.apk out/app-release-unsigned.apk
+          IMG="system-images;android-34;google_apis;x86_64"; yes | sdkmanager --install "$IMG" emulator platform-tools >/dev/null
+          echo no | avdmanager create avd -n t -k "$IMG" -d pixel_6 --force
+          (emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot >/tmp/emu.log 2>&1 &)
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; sleep 20
+          adb install /tmp/r.apk; adb logcat -c; adb shell am start -W -n com.vencon.lucky/.MainActivity
+          sleep 40; adb exec-out screencap -p > out/1.png
+          adb shell pm grant com.vencon.lucky android.permission.POST_NOTIFICATIONS; adb shell input keyevent BACK; sleep 3; adb exec-out screencap -p > out/2.png
+          adb shell am start -W -n com.vencon.lucky/.MainActivity; sleep 12; adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop com.vencon.lucky; adb shell am start -W -n com.vencon.lucky/.MainActivity; sleep 15; adb exec-out screencap -p > out/3.png
+          adb logcat -d | grep -E "AndroidRuntime|FATAL|com.vencon.lucky|Lucky |chromium|FirebaseMess|FirebaseApp" | tail -120 > out/log.txt || true
+          if grep -q "FATAL EXCEPTION" out/log.txt; then echo "crash"; cat out/log.txt; fi
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: release, path: out }
