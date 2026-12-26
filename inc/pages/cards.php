@@ -1,8 +1,8 @@
 <?php
 // সব কুপনের পূর্ণাঙ্গ হিসাব: কে, কবে, কোন শিট, কোন সেলার, মেয়াদ
 $now = now();
-$STATE = ['unused' => ['ব্যবহার হয়নি', ''], 'live' => ['চালু', 'delivered'], 'old' => ['মেয়াদ শেষ', 'pending'], 'off' => ['বন্ধ', 'cancelled']];
-$state = fn($c) => $c['status'] === 'blocked' ? 'off' : ($c['status'] === 'unused' ? 'unused' : ($c['expires_at'] > $now ? 'live' : 'old'));
+$STATE = ['unused' => ['ব্যবহার হয়নি', ''], 'live' => ['চালু', 'delivered'], 'old' => ['মেয়াদ শেষ', 'pending'], 'off' => ['বন্ধ', 'cancelled'], 'void' => ['নষ্ট করা', 'cancelled']];
+$state = fn($c) => $c['status'] === 'void' ? 'void' : ($c['status'] === 'blocked' ? 'off' : ($c['status'] === 'unused' ? 'unused' : ($c['expires_at'] > $now ? 'live' : 'old')));
 $left = function ($c) use ($now) { $d = (int)ceil((strtotime($c['expires_at']) - time()) / 86400); return $c['expires_at'] > $now ? bn($d) . ' দিন বাকি' : bn(max(0, -$d)) . ' দিন আগে শেষ'; };
 $cid = (int)(post('id') ?: get('id')); $C = $cid ? row('SELECT c.*,s.shop,b.name batch,r.name rname FROM coupons c LEFT JOIN users r ON r.id=c.ref_user_id LEFT JOIN sellers s ON s.id=c.seller_id LEFT JOIN coupon_batches b ON b.id=c.batch_id WHERE c.id=?', [$cid]) : null;
 if ($do && !$C) throw new UserError('কুপন পাওয়া যায়নি।');
@@ -11,7 +11,13 @@ if ($do === 'extend') {
   $max = (int)floor((strtotime(last_day($C['activated_at'])) - time()) / 86400); if ($n < 1 || $n > $max) throw new UserError('একটি কার্ড অ্যাক্টিভ হওয়ার দিন থেকে সর্বোচ্চ ৩৬৫ দিন চলে। এই কার্ডে ১ থেকে ' . bn(max(1, $max)) . ' দিন দেওয়া যাবে।');
   q('UPDATE coupons SET expires_at=? WHERE id=?', [date('Y-m-d H:i:s', strtotime("+$n days")), $cid]); logit("কার্ড {$C['card_no']}: মেয়াদ আজ থেকে $n দিন"); flash('মেয়াদ বদলেছে।'); go('?p=cards&id=' . $cid);
 }
+if ($do === 'void') {
+  if ($C['card_no']) throw new UserError('এই কুপন অ্যাক্টিভ হয়ে গেছে, নষ্ট করা যাবে না।'); if ($C['seller_id']) throw new UserError('কুপনটি সেলারের কাছে আছে। আগে সেলারের খাতায় ফেরত নিন।');
+  if (!q("UPDATE coupons SET status='void' WHERE id=? AND card_no IS NULL AND seller_id IS NULL AND status IN ('unused','blocked')", [$cid])->rowCount()) throw new UserError('এই কুপন এখন আর নষ্ট করা যাবে না।');
+  logit('কুপন নষ্ট: ' . g4($C['code']) . ", ক্রমিক {$C['serial']}"); flash('কুপনটি নষ্ট করা হয়েছে। ক্রমিক ' . bn($C['serial']) . ' এখন খালি।'); go('?p=cards&id=' . $cid);
+}
 if ($do === 'toggle') {
+  if ($C['status'] === 'void') throw new UserError('নষ্ট করা কুপন আর চালু করা যায় না।');
   $to = $C['status'] !== 'blocked' ? 'blocked' : ($C['card_no'] ? 'active' : 'unused'); q('UPDATE coupons SET status=? WHERE id=?', [$to, $cid]); logit('কুপন ' . g4($C['code']) . ': ' . ($to === 'blocked' ? 'বন্ধ' : 'চালু')); flash($to === 'blocked' ? 'কুপনটি বন্ধ হয়েছে।' : 'কুপনটি আবার চালু হয়েছে।'); go('?p=cards&id=' . $cid);
 }
 if ($C) {
@@ -20,7 +26,9 @@ if ($C) {
     $dl('যার কোড দিয়ে', $C['rname'] !== null ? '<a href="?p=users&id=' . $C['ref_user_id'] . '">' . h($C['rname']) . '</a>' : ''), $dl('শিট', '<a href="?p=coupons&id=' . $C['batch_id'] . '">' . h($C['batch']) . '</a>, ক্রমিক ' . bn($C['serial'])), $dl('সেলার', $C['shop'] !== null ? '<a href="?p=sellers&id=' . $C['seller_id'] . '">' . h($C['shop']) . '</a>' : ''), '</dl></div><div class="card"><h3>ব্যবস্থা নিন</h3>';
   if ($k === 'old') echo '<p>মেয়াদ শেষ। এই কার্ড আর কখনো চালু হবে না, ড্রতেও থাকবে না।</p>';
   elseif ($C['card_no']) echo form('extend', ['id' => $cid]), input('days', 'আজ থেকে নতুন মেয়াদ (দিন)', '', 'inputmode="numeric" required'), '<button>মেয়াদ বদলান</button></form><hr>';
-  echo $C['status'] === 'blocked' ? btn('toggle', ['id' => $cid], 'আবার চালু করুন', '') : btn('toggle', ['id' => $cid], 'এই কুপন বন্ধ করুন', 'danger', $C['card_no'] ? 'বন্ধ করলে এই কার্ড আর ড্রতে থাকবে না। বন্ধ করবেন?' : 'বন্ধ করলে এই কুপন আর অ্যাক্টিভ করা যাবে না। বন্ধ করবেন?'), '</div></div>';
+  if ($k === 'void') echo '<p>এই কুপন নষ্ট করা হয়েছে। আর কখনো চালু হবে না, আর ক্রমিক ', bn($C['serial']), ' নতুন কুপনে দেওয়া যাবে।</p>'; else echo $C['status'] === 'blocked' ? btn('toggle', ['id' => $cid], 'আবার চালু করুন', '') : btn('toggle', ['id' => $cid], 'এই কুপন বন্ধ করুন', 'danger', $C['card_no'] ? 'বন্ধ করলে এই কার্ড আর ড্রতে থাকবে না। বন্ধ করবেন?' : 'বন্ধ করলে এই কুপন আর অ্যাক্টিভ করা যাবে না। বন্ধ করবেন?');
+  if (!$C['card_no'] && $k !== 'void') echo '<hr>', btn('void', ['id' => $cid], 'চিরতরে নষ্ট করুন', 'danger', 'এই কুপন আর কখনো চালু করা যাবে না, আর ক্রমিকটা নতুন কুপনে দেওয়া যাবে। নষ্ট করবেন?');
+  echo '</div></div>';
   if ($w = rows('SELECT w.*,d.title dt,d.run_at FROM draw_winners w JOIN draws d ON d.id=w.draw_id WHERE w.coupon_id=? ORDER BY w.id DESC', [$cid])) { echo '<h2>ড্রতে মিলেছে</h2>'; foreach ($w as $x) echo '<a class="card line" href="?p=draws&id=', $x['draw_id'], '"><div><b>', h(prize_label($x['title'], $x['prize'], (int)$x['matches'], true)[0]), '</b><small>', h($x['dt']), ', ', when($x['run_at'], false), '</small></div>', tag(bn($x['matches']) . 'টি মিল', 'delivered'), '</a>'; }
   return;
 }
@@ -32,10 +40,10 @@ if ($sel === 'none') $w .= ' AND c.seller_id IS NULL'; elseif ((int)$sel) { $w .
 if ($f !== '') { $d = preg_match('/[a-z]/i', $f) ? '' : digits($f); // অক্ষর থাকলে ওটা কুপন নম্বর বা নাম, মোবাইল বা কার্ড নয়
   $x = $d !== '' ? "%$d%" : '-'; $k = code_text($f); $w .= ' AND (c.holder_name LIKE ? OR c.card_no LIKE ? OR c.code LIKE ? OR c.holder_phone LIKE ?)'; array_push($a, "%$f%", $x, $k !== '' ? "%$k%" : '-', $x); }
 $WON = 'EXISTS (SELECT 1 FROM draw_winners w WHERE w.coupon_id=c.id)';
-$n = row("SELECT COUNT(*) al,COALESCE(SUM(c.status='unused'),0) un,COALESCE(SUM(c.status='active' AND c.expires_at>?),0) li,COALESCE(SUM(c.status='active' AND c.expires_at<=?),0) ol,COALESCE(SUM(c.status='blocked'),0) bl,COALESCE(SUM(c.card_no IS NOT NULL),0) ac,COALESCE(SUM($WON),0) wo FROM coupons c WHERE $w", [$now, $now, ...$a]);
+$n = row("SELECT COUNT(*) al,COALESCE(SUM(c.status='unused'),0) un,COALESCE(SUM(c.status='active' AND c.expires_at>?),0) li,COALESCE(SUM(c.status='active' AND c.expires_at<=?),0) ol,COALESCE(SUM(c.status='blocked'),0) bl,COALESCE(SUM(c.status='void'),0) vo,COALESCE(SUM(c.card_no IS NOT NULL),0) ac,COALESCE(SUM($WON),0) wo FROM coupons c WHERE $w", [$now, $now, ...$a]);
 $keep = array_filter(['p' => 'cards', 'q' => $f, 'b' => $bid, 'sl' => $sel, 'from' => $from, 'to' => $to]);
-$T = ['' => ['সব কুপন', $n['al']], 'unused' => ['ব্যবহার হয়নি', $n['un']], 'act' => ['অ্যাক্টিভ করেছে', $n['ac']], 'live' => ['চালু আছে', $n['li']], 'old' => ['মেয়াদ শেষ', $n['ol']], 'off' => ['বন্ধ', $n['bl']], 'won' => ['ড্রতে মিলেছে', $n['wo']], 'people' => ['মানুষ অনুযায়ী']]; if (!isset($T[$s])) $s = '';
-$w .= ['' => '', 'unused' => " AND c.status='unused'", 'act' => ' AND c.card_no IS NOT NULL', 'live' => " AND c.status='active' AND c.expires_at>?", 'old' => " AND c.status='active' AND c.expires_at<=?", 'off' => " AND c.status='blocked'", 'won' => " AND $WON", 'people' => " AND c.holder_phone<>''"][$s]; if ($s === 'live' || $s === 'old') $a[] = $now;
+$T = ['' => ['সব কুপন', $n['al']], 'unused' => ['ব্যবহার হয়নি', $n['un']], 'act' => ['অ্যাক্টিভ করেছে', $n['ac']], 'live' => ['চালু আছে', $n['li']], 'old' => ['মেয়াদ শেষ', $n['ol']], 'off' => ['বন্ধ', $n['bl']], 'void' => ['নষ্ট করা', $n['vo']], 'won' => ['ড্রতে মিলেছে', $n['wo']], 'people' => ['মানুষ অনুযায়ী']]; if (!isset($T[$s])) $s = '';
+$w .= ['' => '', 'unused' => " AND c.status='unused'", 'act' => ' AND c.card_no IS NOT NULL', 'live' => " AND c.status='active' AND c.expires_at>?", 'old' => " AND c.status='active' AND c.expires_at<=?", 'off' => " AND c.status='blocked'", 'void' => " AND c.status='void'", 'won' => " AND $WON", 'people' => " AND c.holder_phone<>''"][$s]; if ($s === 'live' || $s === 'old') $a[] = $now;
 $bat = ['' => 'সব শিট'] + array_column(rows('SELECT id,name FROM coupon_batches ORDER BY id DESC'), 'name', 'id'); $sls = ['' => 'সবাই', 'none' => 'সেলার ছাড়া'] + array_column(rows('SELECT id,shop FROM sellers ORDER BY shop'), 'shop', 'id');
 $from_sql = "FROM coupons c LEFT JOIN sellers s ON s.id=c.seller_id LEFT JOIN coupon_batches b ON b.id=c.batch_id WHERE $w"; $csv = get('as') === 'csv';
 $people = "SELECT c.holder_phone phone,MAX(c.holder_name) name,COUNT(*) n,SUM(c.status='active' AND c.expires_at>?) li,SUM(c.status='active' AND c.expires_at<=?) ol,MAX(c.activated_at) la FROM coupons c WHERE $w GROUP BY c.holder_phone ORDER BY la DESC";

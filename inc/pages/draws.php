@@ -49,24 +49,24 @@ if ($v === 'text') {
     '<h3>পুরস্কার</h3>', input('draw_prize_t', 'শিরোনাম', $g('draw_prize_t'), 'maxlength="60"'), $ar('draw_prize', 'লেখা', 7, 'ফাঁকা রাখলে এই অংশ অ্যাপে দেখা যাবে না'), '<hr>',
     '<h3>কীভাবে মিলবে</h3>', input('draw_how_t', 'শিরোনাম', $g('draw_how_t'), 'maxlength="60"'), $ar('draw_how', 'ধাপগুলো', 6, 'প্রতি লাইনে একটা ধাপ। ":" চিহ্নের আগের অংশ মোটা অক্ষরে দেখাবে।'), '<hr>',
     '<h3>ড্রয়ের নিয়ম</h3>', input('draw_terms_t', 'শিরোনাম', $g('draw_terms_t'), 'maxlength="60"'), $ar('draw_terms', 'লেখা', 8, 'কে অংশ নিতে পারবে, একাধিক জনের মিললে কী হবে, পুরস্কার কবে ও কীভাবে নিতে হবে। ফাঁকা রাখলে দেখা যাবে না।'),
-    '<button>সেভ করুন</button></form><div class="card"><h3>এই লাইনটা সবসময় থাকে</h3><p>সর্বোচ্চ কয়টি সংখ্যা মিলবে তা দোকান আগে ঠিক করে, কোন কার্ড মিলবে তা লটারিতে ঠিক হয়।</p><p class="mute">এটা বদলানো যায় না। কোন দিন কয়টা বেছেছেন সেটা অ্যাপে দেখায় না। ওপরের লেখায় এর উল্টো কিছু লিখবেন না, যেমন "নম্বর পুরোপুরি মেশিন থেকে আসে"।</p></div>';
+    '<button>সেভ করুন</button></form><div class="card"><h3>কাস্টমারকে যা জানানো দরকার</h3><p>কয়টি সংখ্যা মিলবে তা দোকান আগে ঠিক করে, কোন কার্ড মিলবে তা লটারিতে ঠিক হয়।</p><p class="mute">কথাটা অ্যাপে কোথাও লেখা না থাকলে ওপরের নিয়মে লিখে দিন। এর উল্টো কিছু লিখবেন না, যেমন "নম্বর পুরোপুরি মেশিন থেকে আসে"।</p></div>';
   return;
 }
 
-$n = pool_count(); $can = match_options(); $no = array_keys(array_filter($can, fn($x) => !$x));
+$n = pool_count(); $can = match_options(); $no = array_keys(array_filter($can, fn($x) => $x === null));
 $pick = function ($cur) use ($can): string {
   $s = '<label class="f"><span>কয়টা সংখ্যা মিলবে</span><select name="target" required>' . ($cur === null || $cur === '' ? '<option value="">বেছে নিন</option>' : '');
-  foreach ($can as $t => $ok) $s .= '<option value="' . $t . '"' . ($cur !== null && (string)$cur === (string)$t ? ' selected' : '') . ($ok ? '' : ' disabled') . '>' . bn($t) . ($t === 0 ? ' (কারও মিলবে না)' : ($t === 10 ? ' (সব মিলবে)' : '')) . ($ok ? '' : ' (এখন সম্ভব নয়)') . '</option>';
+  foreach ($can as $t => $out) { $ok = $out !== null; $s .= '<option value="' . $t . '"' . ($cur !== null && (string)$cur === (string)$t ? ' selected' : '') . ($ok ? '' : ' disabled') . '>' . bn($t) . ($t === 0 ? ' (কারও মিলবে না)' : ($t === 10 ? ' (সব সংখ্যা)' : '')) . ($ok ? ($out ? ' (' . bn($out) . 'টি কার্ড বাদ থাকবে)' : '') : ' (বাছা যাবে না)') . '</option>'; }
   return $s . '</select></label>';
 };
 echo '<div class="stats"><div><span>মোট ড্র হয়েছে</span><b>', bn($dn), '</b></div><a class="pool" href="?p=cards&s=live"><span>পরের ড্রতে কার্ড থাকবে</span><b>', bn($n), '</b></a></div>';
 $isAdd = $old && ($old['do'] ?? '') === 'add'; $day = date('Y-m-d'); while (raffle_rows(draw_name($day))) $day = date('Y-m-d', strtotime($day . ' +1 day'));
 echo '<div class="card"><h3>নতুন ড্র তৈরি করুন</h3>', form('add'), '<div class="two">', input('draw_date', 'তারিখ', $isAdd ? $old['draw_date'] ?? '' : $day, 'type="date" min="' . date('Y-m-d') . '" required', 'অ্যাপে এই তারিখটাই ড্রয়ের নাম। একদিনে একটা ড্র।'), $pick($isAdd ? $old['target'] ?? '' : null), '</div><button>তৈরি করুন</button></form>',
-  $no ? '<p class="mute">এখন এত কার্ড আছে যে ' . implode(', ', array_map(fn($x) => bn($x), $no)) . ' বাছা যাবে না: ওই কয়টা মেলার পর যে সংখ্যাই উঠুক, কারও না কারও কার্ডে সেটা থাকবেই। ০ সবসময় বাছা যায়।</p>' : '', '</div><p class="quick"><a target="_blank" href="stage.php">মহড়া দিয়ে নিন</a></p>';
+  '<p class="mute">যে সংখ্যাই বাছুন, শুধু একজনের ততটা মিলবে। কে, সেটা লটারিতে ঠিক হয়।', $no ? ' ' . implode(', ', array_map(fn($x) => bn($x), $no)) . ' বাছা যায় না, কারণ তাতে একাধিক জনের মিলতে পারে।' : '', array_filter($can) ? ' "বাদ থাকবে" মানে আগের নিয়মে দেওয়া কিছু কার্ডের শুরু অন্য কার্ডের সঙ্গে মিলে যায়, তাই ওই ড্রয়ের লটারিতে ওগুলো উঠবে না।' : '', '</p>', '</div><p class="quick"><a target="_blank" href="stage.php">মহড়া দিয়ে নিন</a></p>';
 
 $ready = rows("SELECT * FROM draws WHERE status='ready' ORDER BY draw_date,id"); if ($ready) echo '<h2>সামনের ড্র</h2>';
 foreach ($ready as $d) {
-  $x = $d['target']; echo '<div class="card nxt"><div class="nh"><b>', h($name($d['title'])), '</b><small>', $x === null ? 'কয়টা মিলবে এখনো বাছা হয়নি' : ($x == 0 ? 'কারও মিলবে না' : 'সর্বোচ্চ ' . bn($x) . 'টা মিলবে'), $x !== null && !$can[(int)$x] ? '<br><b class="badt">এখন আর সম্ভব নয়, অন্য সংখ্যা বাছুন</b>' : '', '</small></div>',
+  $x = $d['target']; echo '<div class="card nxt"><div class="nh"><b>', h($name($d['title'])), '</b><small>', $x === null ? 'কয়টা মিলবে এখনো বাছা হয়নি' : ($x == 0 ? 'কারও মিলবে না' : 'একজনের ' . bn($x) . 'টা মিলবে'), $x !== null && $can[(int)$x] === null ? '<br><b class="badt">এখন আর সম্ভব নয়, অন্য সংখ্যা বাছুন</b>' : '', '</small></div>',
     form('target', ['id' => $d['id']], 'class="find"'), $pick($x), '<button class="ghost">বদলান</button></form><div class="ra">', $x !== null ? '<a class="b" target="_blank" href="stage.php?id=' . $d['id'] . '">ড্র মঞ্চ খুলুন</a>' : '', btn('del', ['id' => $d['id']], 'মুছুন', 'danger', 'এই ড্রটি মুছবেন?'), '</div></div>';
 }
 [$lim, $pg] = pager($dn, ['p' => 'draws'], 30); $done = rows("SELECT * FROM draws WHERE status='done' ORDER BY run_at DESC,id DESC$lim");

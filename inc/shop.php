@@ -116,14 +116,14 @@ function points_to_coupons(?array $u, ?string $guest, array $in): array {
     if (points_of($col, $id) < $n) throw new UserError('আপনার এত পয়েন্ট নেই।');
     $b = (int)val("SELECT v FROM settings WHERE k='points_batch'");
     if (!$b) { q('INSERT INTO coupon_batches (name,qty,created_at) VALUES (?,0,?)', ['পয়েন্টের কুপন', now()]); $b = (int)db()->lastInsertId(); q("INSERT INTO settings (k,v) VALUES ('points_batch',?)", [$b]); }
-    $sl = (int)val('SELECT COALESCE(MAX(serial),0) FROM coupons WHERE batch_id=?', [$b]); $out = [];
+    $out = [];
     for ($i = 1; $i <= $n; $i++) {
       do { $code = random_code(); } while (val('SELECT COUNT(*) FROM coupons WHERE code=?', [$code]));
-      q('INSERT INTO coupons (batch_id,code,serial) VALUES (?,?,?)', [$b, $code, $sl + $i]);
+      q('INSERT INTO coupons (batch_id,code,serial) VALUES (?,?,?)', [$b, $code, one_serial()]);
       $out[] = activate_coupon($u, ['code' => $code] + $who, $guest, true);
     }
     $more = renew_cards($who['phone'], 0, $out[0]['activated_at'], $out[$n - 1]['expires_at']); // সবগুলোর পরে একবারই
-    q('UPDATE coupon_batches SET qty=? WHERE id=?', [$sl + $n, $b]);
+    q('UPDATE coupon_batches SET qty=qty+? WHERE id=?', [$n, $b]);
     add_points($uid, $guest, -$n, 'coupon');
     notify($uid, bn($n) . 'টি নতুন কুপন', bn($n) . ' পয়েন্ট দিয়ে ' . bn($n) . 'টি কার্ড নম্বর পেয়েছেন।', 'mycards', $guest);
     return ['cards' => $out, 'renewed' => $more];
@@ -198,8 +198,9 @@ function seller_entry(int $sid, string $kind, array $in, string $admin): void {
     $batch = (int)($in['batch'] ?? 0); $from = small_int($in['from'] ?? '', 'ক্রমিক'); $to = small_int($in['to'] ?? '', 'ক্রমিক'); $cards = 0; $cp = 0; $info = '';
     if ($batch || $from || $to) {
       $b = row('SELECT * FROM coupon_batches WHERE id=?', [$batch]); if (!$b) throw new UserError('কোন কুপন শিট থেকে, সেটা বাছুন।');
-      if ($from < 1 || $to < $from || $to > (int)$b['qty']) throw new UserError('ক্রমিক ঠিক নেই। এই শিটে আছে ১ থেকে ' . bn($b['qty']) . '।');
-      $cards = $to - $from + 1; $w = "batch_id=? AND serial BETWEEN ? AND ? AND status='unused' AND " . ($give ? 'seller_id IS NULL' : 'seller_id=?'); $a = [$batch, $from, $to]; if (!$give) $a[] = $sid;
+      $r = row('SELECT MIN(serial) lo,MAX(serial) hi,COALESCE(SUM(serial BETWEEN ? AND ?),0) n FROM coupons WHERE batch_id=?', [$from, $to, $batch]);
+      if ($to < $from || $from < (int)$r['lo'] || $to > (int)$r['hi'] || !$r['n']) throw new UserError('ক্রমিক ঠিক নেই। এই শিটে আছে ' . bn($r['lo']) . ' থেকে ' . bn($r['hi']) . '।');
+      $cards = (int)$r['n']; $w = "batch_id=? AND serial BETWEEN ? AND ? AND status='unused' AND " . ($give ? 'seller_id IS NULL' : 'seller_id=?'); $a = [$batch, $from, $to]; if (!$give) $a[] = $sid;
       $n = q('UPDATE coupons SET seller_id=? WHERE ' . $w, [$give ? $sid : null, ...$a])->rowCount();
       if ($n !== $cards) throw new UserError($give ? 'এই ক্রমিকের ' . bn($cards - $n) . 'টি কার্ড আগেই কোনো সেলারকে দেওয়া, অ্যাক্টিভ বা বন্ধ।' : 'এই ক্রমিকের ' . bn($cards - $n) . 'টি কার্ড এই সেলারের কাছে নেই বা অ্যাক্টিভ হয়ে গেছে।');
       $cp = small_int($in['cprice'] ?? '', 'দাম'); $sum += $cards * $cp; $info = $b['name'] . ', ক্রমিক ' . bn($from) . ' থেকে ' . bn($to);
@@ -238,19 +239,62 @@ function random_code(): string {
 // ইউজারের লেখা: ছোট হাতের অক্ষর, বাংলা সংখ্যা, ফাঁক সব চলে। আগের শুধু-সংখ্যার কুপনও চলে।
 function code_text($s): string { return strtr(preg_replace('/[^A-Z0-9]/', '', strtoupper(en($s))), ['O' => '0', 'I' => '1', 'L' => '1']); }
 
-const MAX_SERIAL = 9999999;
-function check_start(int $start, int $qty): void { if ($start < 1 || $start + $qty - 1 > MAX_SERIAL) throw new UserError('ক্রমিক ১ থেকে ' . bn(MAX_SERIAL) . '-এর মধ্যে হতে হবে।'); }
-// নতুন শিটের জন্য পরের ফাঁকা ক্রমিক; পয়েন্টের কুপন ছাপা হয় না, তাই ওগুলো বাদ
-function next_serial(): int { return (int)val('SELECT COALESCE(MAX(serial),0)+1 FROM coupons WHERE batch_id<>?', [(int)setting('points_batch')]); }
-// এই ক্রমিকগুলো অন্য কোন শিটে আগেই আছে
-function serial_clash(int $lo, int $hi, int $batch): string { return (string)val('SELECT b.name FROM coupons c JOIN coupon_batches b ON b.id=c.batch_id WHERE c.batch_id<>? AND c.batch_id<>? AND c.serial BETWEEN ? AND ? LIMIT 1', [$batch, (int)setting('points_batch'), $lo, $hi]); }
+/* ক্রমিক: কার্ড নম্বরের শুরুটা কুপনের ক্রমিক, তাই চালু থাকা অবস্থায় একটা ক্রমিক একজনেরই থাকে।
+   ধরে রাখা (HELD): অ্যাক্টিভ হয়নি এমন কুপন, আর মেয়াদ আছে এমন কার্ড। মেয়াদ শেষ হলে বা অ্যাডমিন কুপন নষ্ট করলে (void) ক্রমিক খালি হয়, নতুন কোডে আবার দেওয়া যায়।
+   ৫০০০ থেকে শুরু: ৪ সংখ্যার ৫০০০-৯৯৯৯ আর ৫ সংখ্যার ১০০০০-৪৯৯৯৯ একসঙ্গে চালু থাকলেও কারও শুরু আরেকজনের শুরু হয় না। */
+const MIN_SERIAL = 5000, MAX_SERIAL = 9999999;
+const HELD = "(c.status<>'void' AND (c.card_no IS NULL OR c.expires_at>?))";
+function serial_lock(): void { row("SELECT v FROM settings WHERE k='on_points' FOR UPDATE"); } // ক্রমিক দেওয়ার সব কাজ একজনের পর একজন
+function check_start(int $lo, int $hi): void {
+  if ($lo < MIN_SERIAL || $hi > MAX_SERIAL || $hi < $lo) throw new UserError('ক্রমিক ' . bn(MIN_SERIAL) . ' থেকে ' . bn(MAX_SERIAL) . '-এর মধ্যে হতে হবে।');
+  if (strlen((string)$lo) !== strlen((string)$hi)) { $e = 10 ** strlen((string)$lo); throw new UserError('এক শিটে ' . bn($e - 1) . ' পার হওয়া যাবে না, কারণ এরপর ক্রমিকে এক সংখ্যা বাড়ে। এই শিটে ' . bn($e - $lo) . 'টি বানান, বাকিগুলো ' . bn($e) . ' থেকে আরেক শিটে।'); }
+}
+// এই সীমায় যে ক্রমিকগুলো এখন কারও কাছে আছে
+function held_serials(int $lo, int $hi, int $except = 0): array { return array_map('intval', array_column(rows('SELECT DISTINCT c.serial FROM coupons c WHERE c.serial BETWEEN ? AND ? AND c.batch_id<>? AND ' . HELD . ' ORDER BY c.serial', [$lo, $hi, $except, now()]), 'serial')); }
+// ধরে রাখা এমন ক্রমিক যেটা এই সীমার কারও শুরু, বা এই সীমার কেউ তার শুরু (যেমন ৫০০০ আর ৫০০০১); না থাকলে ০
+function serial_overlap(int $lo, int $hi, int $except = 0): int {
+  $w = []; $a = [$except, now()];
+  for ($d = 10; intdiv($hi, $d) >= 1000; $d *= 10) { $w[] = 'c.serial BETWEEN ? AND ?'; array_push($a, max(1000, intdiv($lo, $d)), intdiv($hi, $d)); }
+  for ($d = 10; $lo * $d <= MAX_SERIAL; $d *= 10) { $w[] = 'c.serial BETWEEN ? AND ?'; array_push($a, $lo * $d, $hi * $d + $d - 1); }
+  return $w ? (int)val('SELECT COALESCE(MIN(c.serial),0) FROM coupons c WHERE c.batch_id<>? AND ' . HELD . ' AND (' . implode(' OR ', $w) . ')', $a) : 0;
+}
+function check_free(int $lo, int $hi, int $except = 0): void {
+  if ($h = held_serials($lo, $hi, $except)) throw new UserError('ক্রমিক ' . bn($h[0]) . (count($h) > 1 ? ' সহ ' . bn(count($h)) . 'টি' : '') . ' এখন অন্য কুপনে চালু আছে। একই ক্রমিক একসঙ্গে দুইজনকে দেওয়া যায় না।');
+  if ($x = serial_overlap($lo, $hi, $except)) throw new UserError('ক্রমিক ' . bn($x) . ' এখনো চালু আছে, আর এই ক্রমিকগুলোর শুরু তার সঙ্গে মিলে যায়। তাহলে ড্রতে একাধিক জনের মিলতে পারে। অন্য ক্রমিক দিন।');
+}
+// চলমান ক্রমিক: এ পর্যন্ত সবচেয়ে বড়টার পরেরটা। পয়েন্টের কুপনও এখান থেকেই পায়।
+function next_serial(): int { return max(MIN_SERIAL, (int)val('SELECT COALESCE(MAX(serial),0)+1 FROM coupons')); }
+// আগে দেওয়া হয়েছিল, এখন খালি: [[শুরু, শেষ], ...]
+function free_ranges(): array {
+  $o = []; foreach (rows('SELECT c.serial FROM coupons c WHERE c.serial>=? GROUP BY c.serial HAVING SUM(CASE WHEN ' . HELD . ' THEN 1 ELSE 0 END)=0 ORDER BY c.serial', [MIN_SERIAL, now()]) as $r) {
+    $x = (int)$r['serial']; $n = count($o); if ($n && $o[$n - 1][1] === $x - 1 && strlen((string)$x) === strlen((string)($x - 1))) $o[$n - 1][1] = $x; else $o[] = [$x, $x];
+  }
+  return $o;
+}
+// পয়েন্টের কুপনের জন্য একটা ক্রমিক; সামনে জায়গা না থাকলে খালি হওয়া ক্রমিক থেকে
+function one_serial(): int {
+  $n = next_serial(); if ($n <= MAX_SERIAL && !serial_overlap($n, $n)) return $n;
+  foreach (free_ranges() as [$lo, $hi]) for ($i = $lo; $i <= $hi; $i++) if (!serial_overlap($i, $i)) return $i;
+  throw new UserError('এখন নতুন কুপন দেওয়া যাচ্ছে না। দোকানের সঙ্গে যোগাযোগ করুন।');
+}
+// কার্ড নম্বর: ক্রমিক, তারপর এলোমেলো সংখ্যা। ৪ সংখ্যার কম পুরোনো ক্রমিকের আগে শূন্য বসে।
+function card_number(int $serial): string { $s = str_pad((string)$serial, 4, '0', STR_PAD_LEFT); while (strlen($s) < 10) $s .= random_int(0, 9); return $s; }
+// অ্যাক্টিভ হয়নি এমন কুপন চিরতরে নষ্ট: কোড আর কখনো চলে না, ক্রমিক খালি হয়। সেলারের কাছে থাকাগুলো আগে ফেরত নিতে হয়।
+function void_coupons(int $batch, int $lo, int $hi): array {
+  return tx(function () use ($batch, $lo, $hi) {
+    $w = 'batch_id=? AND serial BETWEEN ? AND ? AND card_no IS NULL AND status IN (\'unused\',\'blocked\')'; $a = [$batch, $lo, $hi];
+    $sl = (int)val("SELECT COUNT(*) FROM coupons WHERE $w AND seller_id IS NOT NULL", $a);
+    return [q("UPDATE coupons SET status='void' WHERE $w AND seller_id IS NULL", $a)->rowCount(), $sl];
+  });
+}
 // আগের শিটের ক্রমিক অন্য জায়গা থেকে শুরু করা; কোনো কার্ড কাস্টমার বা সেলারের হাতে গেলে আর বদলানো যায় না
 function move_serials(int $batch, int $start): int {
   return tx(function () use ($batch, $start) {
-    if (!row('SELECT id FROM coupon_batches WHERE id=? FOR UPDATE', [$batch])) throw new UserError('শিট পাওয়া যায়নি।');
-    $s = row('SELECT MIN(serial) lo,COUNT(*) n,SUM(card_no IS NOT NULL OR seller_id IS NOT NULL) used FROM coupons WHERE batch_id=?', [$batch]);
+    serial_lock(); if (!row('SELECT id FROM coupon_batches WHERE id=? FOR UPDATE', [$batch])) throw new UserError('শিট পাওয়া যায়নি।');
+    $s = row('SELECT MIN(serial) lo,MAX(serial) hi,SUM(card_no IS NOT NULL OR seller_id IS NOT NULL) used FROM coupons WHERE batch_id=?', [$batch]);
     if ($s['used'] > 0) throw new UserError('এই শিটের কিছু কার্ড কাস্টমার বা সেলারের হাতে চলে গেছে, তাই ক্রমিক আর বদলানো যায় না।');
-    check_start($start, (int)$s['n']); q('UPDATE coupons SET serial=serial+? WHERE batch_id=?', [$start - (int)$s['lo'], $batch]); return $start + (int)$s['n'] - 1;
+    $end = $start + (int)$s['hi'] - (int)$s['lo']; check_start($start, $end); check_free($start, $end, $batch);
+    q('UPDATE coupons SET serial=serial+? WHERE batch_id=?', [$start - (int)$s['lo'], $batch]); return $end;
   });
 }
 // মোছার আগে cupon-data/backup-এ পুরো কপি; কপি না হলে ভুল দেখিয়ে থামে, তাই কিছুই মোছে না। tx()-এর ভেতরে ডাকতে হয়।
@@ -289,21 +333,25 @@ function reset_coupons(bool $draws): array {
     return ['n' => $n, 'file' => $file];
   });
 }
-function make_coupons(string $name, int $qty, int $start = 1): int {
-  if ($qty < 1 || $qty > 5000) throw new UserError('একবারে ১ থেকে ৫০০০টি কুপন বানানো যায়।'); check_start($start, $qty);
-  return tx(function () use ($name, $qty, $start) {
-    q('INSERT INTO coupon_batches (name,qty,created_at) VALUES (?,?,?)', [$name, $qty, now()]);
-    $b = (int)db()->lastInsertId(); $left = $qty; $sl = $start - 1;
-    while ($left > 0) {
-      $codes = []; while (count($codes) < min(500, $left)) $codes['n' . random_code()] = 1;
+// $reuse হলে $start থেকে $end-এর মধ্যে যেগুলো খালি শুধু সেগুলো, মাঝের চালুগুলো বাদ; নইলে পুরো সীমাটাই খালি থাকতে হয়। [শিট, কয়টি]
+function make_coupons(string $name, int $start, int $end, bool $reuse = false): array {
+  if ($end - $start >= 5000 && !$reuse || $end < $start) throw new UserError('একবারে ১ থেকে ৫০০০টি কুপন বানানো যায়।'); check_start($start, $end); if ($end - $start >= 100000) throw new UserError('একবারে সর্বোচ্চ ১ লাখ ক্রমিকের মধ্যে খোঁজা যায়। সীমা ছোট করুন।');
+  return tx(function () use ($name, $start, $end, $reuse) {
+    serial_lock();
+    if ($reuse) { $list = array_values(array_diff(range($start, $end), held_serials($start, $end))); if (!$list) throw new UserError('এই সীমায় কোনো খালি ক্রমিক নেই।'); if (count($list) > 5000) throw new UserError('এই সীমায় ' . bn(count($list)) . 'টি খালি ক্রমিক আছে। একবারে ৫০০০টির বেশি বানানো যায় না, সীমা ছোট করুন।');
+      if ($x = serial_overlap($start, $end)) throw new UserError('ক্রমিক ' . bn($x) . ' এখনো চালু আছে, আর এই ক্রমিকগুলোর শুরু তার সঙ্গে মিলে যায়। ওটার মেয়াদ শেষ হলে এগুলো দেওয়া যাবে।'); }
+    else { check_free($start, $end); $list = range($start, $end); }
+    $qty = count($list); q('INSERT INTO coupon_batches (name,qty,created_at) VALUES (?,?,?)', [$name, $qty, now()]);
+    $b = (int)db()->lastInsertId(); $at = 0;
+    while ($at < $qty) {
+      $codes = []; while (count($codes) < min(500, $qty - $at)) $codes['n' . random_code()] = 1;
       $codes = array_map(fn($c) => substr($c, 1), array_keys($codes));
       $old = array_column(rows('SELECT code FROM coupons WHERE code IN (' . implode(',', array_fill(0, count($codes), '?')) . ')', $codes), 'code');
       $codes = array_values(array_diff($codes, $old)); if (!$codes) continue;
-      $args = []; foreach ($codes as $c) array_push($args, $b, $c, ++$sl);
+      $args = []; foreach ($codes as $c) array_push($args, $b, $c, $list[$at++]);
       q('INSERT INTO coupons (batch_id,code,serial) VALUES ' . implode(',', array_fill(0, count($codes), '(?,?,?)')), $args);
-      $left -= count($codes);
     }
-    return $b;
+    return [$b, $qty];
   });
 }
 // একটি কার্ড অ্যাক্টিভ হওয়ার দিন থেকে সর্বোচ্চ এত দিন চলতে পারে
@@ -338,7 +386,7 @@ function activate_coupon(?array $user, array $in, ?string $guest = null, bool $q
   $keys = ['act:' . ip() => 200, 'actph:' . $ph => 25]; foreach ($keys as $k => $max) throttle_check($k, $max, 30); // শুধু ভুল কুপন গোনা হয়
   $bad = function (string $m) use ($keys) { foreach ($keys as $k => $x) throttle_hit($k); throw new UserError($m); };
   $c = row('SELECT * FROM coupons WHERE code=?', [$code]);
-  if (!$c || ($c['status'] === 'blocked' && $c['card_no'] === null)) $bad('এই নম্বরের কোনো চালু কুপন নেই। কুপনের সঙ্গে মিলিয়ে আবার লিখুন।');
+  if (!$c || (in_array($c['status'], ['blocked', 'void'], true) && $c['card_no'] === null)) $bad('এই নম্বরের কোনো চালু কুপন নেই। কুপনের সঙ্গে মিলিয়ে আবার লিখুন।');
   if ($c['card_no'] !== null) {
     if ($c['holder_phone'] !== $ph) $bad('এই কুপন আগেই অন্য নম্বর দিয়ে অ্যাক্টিভ করা হয়েছে।');
     return ['code' => $code, 'card_no' => $c['card_no'], 'activated_at' => $c['activated_at'], 'expires_at' => $c['expires_at'], 'again' => true];
@@ -346,7 +394,7 @@ function activate_coupon(?array $user, array $in, ?string $guest = null, bool $q
   [$no, $at, $exp, $more] = tx(function () use ($c, $uid, $guest, $name, $ph, $quiet) {
     $days = min(MAX_DAYS, max(1, (int)setting('coupon_days'))); $at = now(); $exp = date('Y-m-d H:i:s', strtotime("$at +$days days"));
     for ($i = 0; ; $i++) {
-      $no = random_digits(10);
+      $no = card_number((int)$c['serial']);
       try {
         $n = q("UPDATE coupons SET status='active',user_id=?,guest=?,holder_name=?,holder_phone=?,card_no=?,activated_at=?,expires_at=? WHERE id=? AND status='unused' AND card_no IS NULL AND holder_phone=''", [$uid, $guest, $name, $ph, $no, $at, $exp, $c['id']])->rowCount();
         if (!$n) throw new UserError('এই কুপন আগেই অ্যাক্টিভ করা হয়েছে।');
@@ -392,19 +440,25 @@ function youtube_id(string $u): string {
 }
 function raffle_rows(string $base): array { return array_values(array_filter(rows('SELECT * FROM draws WHERE title LIKE ? ORDER BY id', [addcslashes($base, '%_\\') . '%']), fn($d) => raffle_base($d['title']) === $base)); }
 /* প্রতিদিন তারিখের নামে একটা ড্র। অ্যাডমিন আগে বেছে দেয় শুরু থেকে সর্বোচ্চ কয়টি সংখ্যা মিলবে (draws.target, ০ থেকে ১০);
-   কোন কার্ড মিলবে সেটা লটারিতে ঠিক হয়। কোন দিন কত বাছা হয়েছে তা অ্যাপে যায় না, কিন্তু নিয়মটা অ্যাপে সবসময় লেখা থাকে (app.js-এর DRAW_NOTE)। */
+   কোন কার্ড মিলবে সেটা লটারিতে ঠিক হয়। কোন দিন কত বাছা হয়েছে তা অ্যাপে যায় না। */
 const MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
 function draw_name(string $ymd): string { [$y, $m, $d] = array_map('intval', explode('-', $ymd)); return bn($d) . ' ' . MONTHS[$m - 1] . ' ' . bn($y); }
-// কার্ড যত বাড়ে, ছোট মিলে থামানো তত কঠিন: যদি প্রতিটা শুরুর $t সংখ্যার পরে ০-৯ সবগুলোই কারও না কারও কার্ডে থাকে, তাহলে ঠিক $t তে থামা যায় না। [মিল => সম্ভব কি না]
+// প্রতি ড্রতে একজনেরই মিলে: লটারিতে সেই কার্ডগুলো থাকে যাদের প্রথম $t টি সংখ্যা আর কারও সঙ্গে মেলে না। ক্রমিক দিয়ে শুরু বলে সাধারণত সবগুলোই থাকে।
+// আগের এলোমেলো নম্বরের কার্ডে মিল পড়তে পারে। দশ ভাগের এক ভাগের বেশি কার্ড বাদ পড়লে ওই সংখ্যা বাছা যায় না। [মিল => কয়টা কার্ড বাদ, বাছা না গেলে null]
+const OUT_MAX = 0.1;
 function match_options(): array {
-  $o = array_fill(0, 11, true); if (!pool_count()) return $o;
-  $c = row('SELECT ' . implode(',', array_map(fn($k) => "COUNT(DISTINCT SUBSTR(c.card_no,1,$k)) n$k", range(1, 8))) . ' ' . pool_sql(), [now()]);
-  for ($t = 1; $t <= 7; $t++) $o[$t] = (int)$c['n' . ($t + 1)] < 10 * (int)$c['n' . $t];
+  $o = [0 => 0, 1 => null, 2 => null, 3 => null] + array_fill(4, 7, 0); $n = pool_count(); if (!$n) return $o;
+  if ((int)val('SELECT COUNT(DISTINCT SUBSTR(c.card_no,1,1)) ' . pool_sql(), [now()]) > 9) $o[0] = null;
+  for ($t = 4; $t < 10; $t++) {
+    $out = $n - (int)val('SELECT COUNT(*) FROM (SELECT 1 x ' . pool_sql() . " GROUP BY SUBSTR(c.card_no,1,$t) HAVING COUNT(*)=1) z", [now()]);
+    $o[$t] = $out > $n * OUT_MAX ? null : $out; if (!$out) break;
+  }
   return $o;
 }
+function cant_match(int $t): string { return $t ? 'এখন ' . bn($t) . 'টি মিল দিলে একাধিক জনের মিলতে পারে। প্যানেলে লাকি ড্র থেকে আরও বড় সংখ্যা বাছুন।' : 'এখন সব সংখ্যা দিয়েই কারও না কারও কার্ড শুরু, তাই ০ মিল সম্ভব নয়।'; }
 function draw_target($v): int {
   $v = en($v); if (!preg_match('/^(10|[0-9])$/D', $v)) throw new UserError('কয়টি সংখ্যা মিলবে, সেটা বেছে নিন।');
-  if (!match_options()[(int)$v]) throw new UserError('এখন এত কার্ড আছে যে ঠিক ' . bn($v) . 'টিতে থামানো যাবে না। ০ বা আরও বড় সংখ্যা বাছুন।');
+  if (match_options()[(int)$v] === null) throw new UserError(cant_match((int)$v));
   return (int)$v;
 }
 function new_draw(string $ymd, int $target): string {
@@ -422,18 +476,18 @@ function match_cells(string $card, string $num, int $won): array {
   $n = match_run($card, $num); $o = []; for ($i = 0; $i < 10; $i++) $o[] = $won > $n ? $card[$i] === $num[$i] : $i < $n;
   return $o;
 }
-// এমন ড্র নম্বর যেটার সঙ্গে শুরু থেকে সর্বোচ্চ ঠিক $target টি সংখ্যা মেলে। লটারিতে একটা কার্ড ওঠে, তার প্রথম $target টি সংখ্যা রেখে
-// পরেরটা এমন সংখ্যা দেওয়া হয় যা একই শুরুওয়ালা আর কোনো কার্ডে নেই। সেটা সম্ভব না হলে লটারিতে পরের কার্ড। কোনোটাতেই না হলে null।
+// এমন ড্র নম্বর যেটার সঙ্গে শুধু একটা কার্ডের শুরু থেকে ঠিক $target টি সংখ্যা মেলে, বাকি সবার তার চেয়ে কম। ০ হলে কারও প্রথম সংখ্যাও মেলে না।
+// কোন কার্ড, সেটা সমান সুযোগের লটারি; শুরু মিলে যাওয়া কার্ড বেশি হলে null।
 function make_number(array $cards, int $target): ?string {
-  if ($target === 10) return $cards[random_int(0, count($cards) - 1)];
-  $next = []; foreach ($cards as $c) $next[substr($c, 0, $target)][$c[$target]] = 1;
-  for ($n = count($cards); $n; $n--) {
-    $i = random_int(0, $n - 1); $p = substr($cards[$i], 0, $target); $cards[$i] = $cards[$n - 1];
-    $free = array_values(array_filter(range(0, 9), fn($d) => !isset($next[$p][$d]))); if (!$free) continue;
-    for ($num = $p . $free[random_int(0, count($free) - 1)]; strlen($num) < 10;) $num .= random_int(0, 9);
-    return $num;
+  if (!$target) { $has = []; foreach ($cards as $c) $has[$c[0]] = 1; $free = array_values(array_filter(range(0, 9), fn($d) => !isset($has[$d]))); if (!$free) return null; $num = (string)$free[random_int(0, count($free) - 1)]; }
+  else {
+    $n = []; foreach ($cards as $c) { $p = 'p' . substr($c, 0, $target); $n[$p] = ($n[$p] ?? 0) + 1; }
+    $one = array_values(array_filter($cards, fn($c) => $n['p' . substr($c, 0, $target)] === 1)); if (!$one || count($cards) - count($one) > count($cards) * OUT_MAX) return null;
+    $w = $one[random_int(0, count($one) - 1)]; if ($target === 10) return $w;
+    do { $d = random_int(0, 9); } while ((string)$d === $w[$target]); $num = substr($w, 0, $target) . $d;
   }
-  return null;
+  while (strlen($num) < 10) $num .= random_int(0, 9);
+  return $num;
 }
 // প্রতিটি সংখ্যার পর কতজন ও কয়টি কার্ড টিকে আছে, আর তাদের কয়েকজন: [জন, কার্ড, [কুপন আইডি]]; ০ নম্বর ঘরে শুরুর হিসাব
 function draw_steps(array $pool, string $num): array {
@@ -457,7 +511,7 @@ function run_draw(int $id, int $adminId): void {
     if ($d['target'] === null) throw new UserError('আগে প্যানেলে লাকি ড্র থেকে কয়টি সংখ্যা মিলবে সেটা বেছে দিন।'); $target = (int)$d['target'];
     $pool = rows('SELECT c.id,c.card_no,c.user_id,c.guest,c.holder_name name,c.holder_phone phone ' . pool_sql() . ' ORDER BY c.id', [now()]);
     if (!$pool) throw new UserError('ড্র করার মতো কোনো চালু কার্ড নেই।'); $last = (int)val('SELECT COALESCE(MAX(id),0) FROM notifications');
-    $num = make_number(array_column($pool, 'card_no'), $target); if ($num === null) throw new UserError('এখন এত কার্ড আছে যে ঠিক ' . bn($target) . 'টিতে থামানো যাচ্ছে না। প্যানেলে লাকি ড্র থেকে ০ বা আরও বড় সংখ্যা বাছুন।');
+    $num = make_number(array_column($pool, 'card_no'), $target); if ($num === null) throw new UserError(cant_match($target));
     $hit = $target ? array_values(array_filter($pool, fn($c) => match_run($c['card_no'], $num) === $target)) : []; // যাদের সবচেয়ে বেশি মিলেছে; পুরস্কার কে পাবে সেটা দোকানের নিয়মে, সিস্টেমে নয়
     foreach ($hit as $c) {
       q('INSERT INTO draw_winners (draw_id,coupon_id,user_id,card_no,name,phone,matches,title,prize) VALUES (?,?,?,?,?,?,?,?,?)', [$id, $c['id'], $c['user_id'], $c['card_no'], $c['name'], $c['phone'], $target, '', '']);

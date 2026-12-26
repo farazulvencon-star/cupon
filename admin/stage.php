@@ -17,11 +17,11 @@ function stage_result(int $id): array {
   return ['steps' => $st, 'number' => $d['winning_no'], 'eligible' => (int)$d['eligible'], 'best' => (int)$d['best'], 'winners' => array_map(fn($w) => ['card' => $w['card_no'], 'name' => $w['name'],
     'phone' => hide_phone($w['phone']), 'm' => (int)$w['matches'], 'hit' => match_cells($w['card_no'], $d['winning_no'], (int)$w['matches']), 'title' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[0], 'prize' => prize_label($w['title'], $w['prize'], (int)$w['matches'], true)[1]], rows('SELECT * FROM draw_winners WHERE draw_id=? ORDER BY matches DESC,id', [$id]))];
 }
-// মহড়া: বানানো নাম ও নম্বর, সর্বোচ্চ ৪টি মেলে; কিছু সেভ হয় না
+// মহড়া: বানানো নাম ও নম্বর, একজনের ৪টি মেলে; কিছু সেভ হয় না
 function stage_demo(): array {
   $num = random_digits(10); $all = [];
   for ($i = 0; $i < 250; $i++) {
-    for ($m = 0; $m < 4 && ($i < 3 || random_int(0, 99) < 45); $m++); $c = substr($num, 0, $m);
+    for ($m = $i ? 0 : 4; $m < 3 && random_int(0, 99) < 45; $m++); $c = substr($num, 0, $m);
     do { $x = (string)random_int($m ? 0 : 1, 9); } while ($x === $num[$m]); for ($c .= $x; strlen($c) < 10;) $c .= random_int(0, 9);
     $all[] = ['card' => $c, 'name' => 'নমুনা নাম ' . bn($i + 1), 'phone' => '017*****' . random_int(100, 999)];
   }

@@ -73,13 +73,14 @@ CREATE TABLE coupon_batches (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, qty INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- code = ছাপানো ১২ ঘরের কুপন নম্বর (অক্ষর ও সংখ্যা); card_no = অ্যাক্টিভ করলে পাওয়া ১০ সংখ্যার কার্ড নম্বর
+-- code = ছাপানো ১২ ঘরের কুপন নম্বর (অক্ষর ও সংখ্যা); card_no = অ্যাক্টিভ করলে পাওয়া ১০ সংখ্যার কার্ড নম্বর, শুরুটা serial
+-- status: unused, active, blocked (আবার চালু করা যায়), void (চিরতরে নষ্ট, serial আবার দেওয়া যায়)
 CREATE TABLE coupons (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, batch_id INT UNSIGNED NOT NULL,
   code CHAR(12) NOT NULL UNIQUE, status VARCHAR(10) NOT NULL DEFAULT 'unused', user_id INT UNSIGNED NULL,
   card_no CHAR(10) NULL UNIQUE, activated_at DATETIME NULL, expires_at DATETIME NULL,
   serial INT NOT NULL DEFAULT 0, seller_id INT NULL, holder_name VARCHAR(80) NOT NULL DEFAULT '', holder_phone VARCHAR(11) NOT NULL DEFAULT '', renewed SMALLINT NOT NULL DEFAULT 0, guest CHAR(64) NULL, ref_user_id INT UNSIGNED NULL,
-  KEY k_phone (holder_phone), KEY k_draw (status, expires_at), KEY k_user (user_id), KEY k_seller (seller_id),
+  KEY k_phone (holder_phone), KEY k_draw (status, expires_at), KEY k_user (user_id), KEY k_seller (seller_id), KEY k_serial (serial),
   CONSTRAINT fk_cou_batch FOREIGN KEY (batch_id) REFERENCES coupon_batches(id),
   CONSTRAINT fk_cou_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -165,7 +166,7 @@ CREATE TABLE audit (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO settings (k,v) VALUES
-('schema','24'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
+('schema','25'),('shop_name','আমার শপ'),('logo',''),('phone',''),('facebook_url',''),('notice',''),('color_main','#D80100'),('color_accent','#151313'),
 ('delivery_fee','0'),('coupon_days','90'),('coupon_title','কুপন কার্ড আছে?'),('coupon_text','কুপন নম্বর দিয়ে লাকি ড্রয়ের ১০ সংখ্যার কার্ড নম্বর নিন।'),
 ('on_shop','1'),('on_coupon','1'),('on_draw','1'),('on_seller','1'),('on_points','1'),('ref_buy','1'),('on_recharge','1'),('on_tutorial','1'),('bkash_how','সেন্ড মানি'),('recharge_note','টাকা মিলে গেলে ৩০ মিনিটের মধ্যে রিচার্জ পাবেন।'),
 ('draw_how_t','কীভাবে মিলবে'),('draw_how','কুপন অ্যাক্টিভ করুন: ১০ সংখ্যার একটি কার্ড নম্বর পাবেন।
