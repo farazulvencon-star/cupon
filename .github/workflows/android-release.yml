@@ -1,7 +1,7 @@
 # Play Store-এর জন্য সই ছাড়া ফাইল বানায়, আর আসল (release) অ্যাপটা নকল ফোনে একবার খুলে দেখে। সই করা হয় এখানকার বাইরে, তাই গোপন চাবি এখানে লাগে না।
 name: Android release check
 on:
-  push: { branches: [main], paths: ['android/**', '.github/workflows/android-release.yml'] }
+  push: { branches: [main], paths: ['android/**', '.github/workflows/android-release.yml', '.github/smoke.sh'] }
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: android-release, cancel-in-progress: true }
